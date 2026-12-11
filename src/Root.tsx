@@ -6,7 +6,7 @@ export const Root: React.FC = () => {
     <Composition
       id="MyVideo"
       component={MyVideo}
-      durationInFrames={300}
+      durationInFrames={900}
       fps={60}
       width={1080}
       height={1920}
