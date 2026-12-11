@@ -13,8 +13,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: npm install --legacy-peer-deps
-      - run: npm run render
+      - name: Render silent video
+        run: npx remotion render src/index.ts MyVideo out/silent.mp4
+      - name: Generate SFX
+        run: python3 make_sfx.py out/sfx.wav
+      - name: Merge audio and video
+        run: ffmpeg -y -i out/silent.mp4 -i out/sfx.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -shortest out/video.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: video
