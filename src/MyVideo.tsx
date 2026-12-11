@@ -1,4 +1,4 @@
-import {AbsoluteFill, interpolate, useCurrentFrame, Easing} from 'remotion';
+import {AbsoluteFill, interpolate, spring, useCurrentFrame, Easing} from 'remotion';
 
 type P = [number, number];
 const OUT = '#141414';
@@ -321,106 +321,183 @@ const Plant: React.FC = () => (
   </g>
 );
 
+// ===== ANIM =====
+type Cfg = {damping: number; stiffness: number; mass: number};
+type Key = [number, number, Cfg?];
+const S: Cfg = {damping: 18, stiffness: 90, mass: 0.8};
+const B: Cfg = {damping: 10, stiffness: 150, mass: 0.7};
+const SNAP: Cfg = {damping: 7, stiffness: 320, mass: 0.5};
+const WHIP: Cfg = {damping: 20, stiffness: 450, mass: 0.8};
+const SQC: Cfg = {damping: 30, stiffness: 900, mass: 0.5};
+const BNC: Cfg = {damping: 6, stiffness: 160, mass: 0.5};
+const FALL: Cfg = {damping: 9, stiffness: 60, mass: 0.8};
+const BUMP: Cfg = {damping: 7, stiffness: 260, mass: 0.6};
+
+const cache = new WeakMap<Key[], number[]>();
+const segVal = (keys: Key[], st: number[], upto: number, tt: number) => {
+  let v = keys[0][1];
+  for (let i = 1; i <= upto; i++) {
+    const [ts, target, cfg] = keys[i];
+    if (tt < ts) break;
+    const p = spring({frame: (tt - ts) * 60, fps: 60, config: cfg ?? S});
+    v = st[i] + (target - st[i]) * p;
+  }
+  return v;
+};
+const track = (t: number, keys: Key[]) => {
+  let st = cache.get(keys);
+  if (!st) {
+    st = [keys[0][1]];
+    for (let i = 1; i < keys.length; i++) st[i] = segVal(keys, st, i - 1, keys[i][0]);
+    cache.set(keys, st);
+  }
+  return segVal(keys, st, keys.length - 1, t);
+};
+
+const T_LEAN: Key[] = [[0, 0], [4.6, -16, SNAP], [5.2, 0, S], [6.0, 22, B], [7.4, -4, B], [8.5, -12, B], [9.0, 20, WHIP], [10.9, 0, S]];
+const T_HR: Key[] = [[0, 0], [3.6, 10, S], [4.6, -14, SNAP], [5.4, 8, S], [6.2, 0, S], [8.7, 10, B], [10.9, 6, S], [11.8, 0, S]];
+const T_CU: Key[] = [[0, 1], [3.2, 0, S], [11.8, 1, S]];
+const T_AX: Key[] = [[0, 500 + 232], [6.1, 500 + 300, B], [7.2, 500 + 232, B]];
+const T_AY: Key[] = [[0, 1370], [6.1, 1230, B], [7.2, 1370, B]];
+const T_RHX: Key[] = [[0, 590], [6.1, 824, B], [7.2, 740, S], [8.65, 650, B], [9.0, 815, WHIP], [10.9, 590, S]];
+const T_RHY: Key[] = [[0, 1115], [6.1, 1256, B], [7.2, 1050, S], [8.65, 770, B], [9.0, 1135, WHIP], [10.9, 1115, S]];
+const T_CH: Key[] = [[0, 0], [6.1, -25, B], [7.3, 75, B], [8.5, 80, S], [8.7, 150, B], [9.0, 60, WHIP], [11.0, 85, S]];
+const T_DHOP: Key[] = [[0, 0], [4.6, -34, SNAP], [4.8, 0, B], [9.2, -10, SNAP], [9.35, 0, B]];
+const T_SQ: Key[] = [[0, 1], [9.2, 0.66, SQC], [9.27, 1, BNC]];
+const T_HOP: Key[] = [[0, 0], [1.95, -38, SNAP], [2.9, 0, B]];
+const T_FALL: Key[] = [[0, 0], [11.88, -90, FALL]];
+const T_BUMP: Key[] = [[0, 0], [9.22, 1, BUMP]];
+const T_ALX: Key[] = [[0, -88], [1.6, -191, B], [2.9, -88, B], [3.5, -46, B], [8.9, -96, B], [9.3, -92, S], [9.9, -84, S]];
+const T_ALY: Key[] = [[0, -40], [1.6, -421, B], [2.9, -40, B], [3.5, -172, B], [8.9, -330, B], [9.3, -300, S], [9.9, -110, S]];
+const T_ARX: Key[] = [[0, 88], [3.5, 46, B], [8.9, 96, B], [9.9, 84, S]];
+const T_ARY: Key[] = [[0, -40], [3.5, -172, B], [8.9, -330, B], [9.9, -110, S]];
+
+const SIPS = [[0.55, 1.4], [1.55, 2.45], [13.5, 14.4], [14.3, 14.9]];
+const KNEE: P = [640, 1068];
+
 export const MyVideo: React.FC = () => {
   const f = useCurrentFrame();
   const t = f / 60;
+  const HIT = 552;
+  const ez = Easing.inOut(Easing.quad);
 
   // ---------------- Whitey ----------------
-  const wxAt = (s: number) => kf(s, [0, 1.9, 3.0, 3.8, 6.0, 8.5, 15], [1250, 785, 785, 960, 960, 840, 840]);
-  const wyAt = (s: number) => kf(s, [0, 3.0, 3.8, 6.0, 8.5, 15], [1400, 1400, 1520, 1520, 1560, 1560]);
+  const wxAt = (s: number) => kf(s, [0, 1.9, 3.0, 3.8, 6.2, 8.4, 15], [1250, 785, 785, 1010, 1010, 850, 850], ez);
+  const wyAt = (s: number) => kf(s, [0, 3.0, 3.8, 6.2, 8.4, 15], [1400, 1400, 1480, 1480, 1560, 1560], ez);
   const moving = Math.abs(wxAt(t + 0.03) - wxAt(t - 0.03)) > 0.8;
   const fq = t < 2 ? 12 : 18;
   const sw = moving ? Math.sin(t * fq) * 20 : 0;
-  const laughing = t >= 3.4 && t < 9.0;
+  const laughing = t >= 3.3 && t < 8.9;
   const bob = moving ? -Math.abs(Math.sin(t * fq)) * 10 : laughing ? -Math.abs(Math.sin(t * 26)) * 9 : 0;
-  const hop = kf(t, [1.9, 2.2, 2.9, 3.1], [0, -35, -35, 0]);
-  const fallP = kf(t, [12, 12.7], [0, 1], Easing.in(Easing.quad));
-  const ty = 45 * kf(t, [12, 12.7], [0, 1]);
-  const wob = kf(t, [9.35, 9.5, 11.6, 12], [0, 9, 9, 12]) * Math.sin((t - 9.35) * 9);
-  const wRot = t < 12.7 ? wob * (1 - fallP) - 92 * fallP : kf(t, [12.7, 12.85, 13.0], [-92, -87, -90]);
-  const sq = kf(t, [9.3, 9.38, 9.5, 9.7], [1, 0.78, 1.08, 1]);
+  const hop = Math.min(0, track(t, T_HOP));
+  const fallAng = track(t, T_FALL);
+  const fallP = Math.min(1, Math.max(0, -fallAng / 90));
+  const dizzy = kf(t, [9.2, 10.5], [0, 1]) * kf(t, [11.4, 11.9], [1, 0]);
+  const wRot = Math.sin((t - 9.2) * 6.5) * 14 * dizzy + fallAng;
+  const sq = track(t, T_SQ) * (1 + 0.012 * Math.sin(t * 6));
   const shakeX = laughing && !moving ? Math.sin(t * 55) * 4 : 0;
-  const wx = wxAt(t) + shakeX;
-  const wy = wyAt(t) + bob + hop + ty;
-  const wMode = t < 3.2 ? 'sneak' : t < 9.0 ? 'laugh' : t < 9.3 ? 'shock' : 'dizzy';
+  const wx = wxAt(t) + shakeX + Math.sin((t - 9.2) * 5) * 26 * dizzy;
+  const wy = wyAt(t) + bob + hop + 45 * fallP;
+  const wMode = t < 3.2 ? 'sneak' : t < 8.9 ? 'laugh' : t < 9.2 ? 'shock' : 'dizzy';
   const belly = laughing ? Math.sin(t * 50) * 4 : 0;
-  const aL: P = [
-    kf(t, [0, 1.6, 2.3, 2.9, 3.3, 3.7, 8.9, 9.05, 9.4, 10, 12], [-88, -88, -191, -191, -88, -46, -46, -96, -92, -84, -84]),
-    kf(t, [0, 1.6, 2.3, 2.9, 3.3, 3.7, 8.9, 9.05, 9.4, 10, 12], [-40, -40, -421, -421, -40, -172, -172, -330, -300, -110, -110]) + belly,
-  ];
-  const aR: P = [
-    kf(t, [0, 3.7, 8.9, 9.05, 9.4, 10, 12], [88, 46, 46, 96, 92, 84, 84]),
-    kf(t, [0, 3.7, 8.9, 9.05, 9.4, 10, 12], [-40, -172, -172, -330, -300, -110, -110]) - belly,
-  ];
+  const aL: P = [track(t, T_ALX), track(t, T_ALY) + belly];
+  const aR: P = [track(t, T_ARX), track(t, T_ARY) - belly];
+  const bump = track(t, T_BUMP);
   const whiteyEl = (
     <g>
       <ellipse cx={wx - 200 * fallP} cy={wyAt(t) + 6 + 40 * fallP} rx={70 + 170 * fallP} ry={14 + 8 * fallP} fill="#000" opacity={0.2} />
       <Whitey x={wx} y={wy} rot={wRot} sq={sq} sw={sw} aL={aL} aR={aR} mode={wMode} lk={-7} />
+      {t >= 9.2 && (
+        <g transform={`translate(${wx} ${wy}) rotate(${wRot}) scale(1 ${sq})`}>
+          <circle cx={28} cy={-402} r={Math.max(0.1, 25 * bump)} fill="#E63946" stroke={OUT} strokeWidth={SW} />
+          <path d="M18 -410 Q26 -418 34 -411" fill="none" stroke="#FF9AA2" strokeWidth={5} strokeLinecap="round" opacity={bump > 0.3 ? 1 : 0} />
+        </g>
+      )}
     </g>
   );
 
   // ---------------- Dadi ----------------
-  const lean0 = kf(t, [0, 5.8, 6.4, 7.0, 7.6, 8.4, 8.95, 9.25, 10.8, 11.7], [0, 0, 24, 24, 0, -6, -12, 20, 20, 0]);
-  const lean = lean0 + (t > 9.3 && t < 10.6 ? Math.sin(t * 45) * 1.2 : 0);
-  const hr = kf(t, [0, 2.9, 3.5, 5.6, 6.2, 8.3, 8.9, 11, 11.8], [0, 0, 14, 14, 0, 0, 10, 10, 0]);
-  const dMode = t < 3 ? 'happy' : t < 6 ? 'flat' : t < 8.4 ? 'smirk' : t < 9.35 ? 'angry' : t < 10.6 ? 'yell' : t < 11.8 ? 'angry' : 'happy';
-  const dLk: P = t < 3 ? [0, 0] : t < 6 ? [8, 10] : t < 8.4 ? [0, 8] : [12, 6];
+  const leanV = track(t, T_LEAN) + (t > 9.2 && t < 10.4 ? Math.sin(t * 45) * 1.2 : 0);
+  const hr = track(t, T_HR);
+  const dHop = Math.min(0, track(t, T_DHOP));
+  const dMode = t < 3.3 ? 'happy' : t < 4.6 ? 'flat' : t < 5.3 ? 'shock' : t < 9.2 ? 'angry' : t < 10.9 ? 'yell' : t < 12.0 ? 'angry' : 'happy';
+  const dLk: P = t < 3.3 ? [0, 0] : t < 9.0 ? [10, 12] : t < 12 ? [14, 6] : [0, 0];
 
-  const cu = kf(t, [0, 3.0, 3.5, 11.5, 12.3], [1, 1, 0, 0, 1]);
-  const sip = cu > 0.99 ? Math.max(0, Math.sin(t * 2.4)) : 0;
+  const cu = track(t, T_CU);
+  let sip = 0;
+  for (const [a, b] of SIPS) if (t >= a && t < b) sip = Math.max(sip, Math.sin((Math.PI * (t - a)) / (b - a)));
+  if (cu < 0.9) sip = 0;
   const cupX = lerp(455, 505, cu);
-  const cupY = lerp(1085, 905, cu) - sip * 10;
-  const shL = rotP([DX - 92, 958], lean, HIP);
-  const shR = rotP([DX + 92, 958], lean, HIP);
+  const cupY = lerp(1085, 905, cu) - sip * 14;
+  const shL = rotP([DX - 92, 958], leanV, HIP);
+  const shR = rotP([DX + 92, 958], leanV, HIP);
   const lhand: P = [cupX - 44, cupY + 10];
 
-  const ankle: P = [
-    kf(t, [5.7, 6.4, 7.0, 7.7], [DX + 232, DX + 300, DX + 300, DX + 232]),
-    kf(t, [5.7, 6.4, 7.0, 7.7], [1370, 1230, 1230, 1370]),
-  ];
+  const ankle: P = [track(t, T_AX), track(t, T_AY)];
   const footC: P = [ankle[0] + 24, ankle[1] + 26];
-  const rhand: P = [
-    kf(t, [0, 5.6, 6.4, 6.9, 7.7, 8.5, 8.9, 9.3, 10.4, 11.3, 12], [590, 590, 824, 824, 740, 740, 630, 815, 815, 700, 590]),
-    kf(t, [0, 5.6, 6.4, 6.9, 7.7, 8.5, 8.9, 9.3, 10.4, 11.3, 12], [1115, 1115, 1256, 1256, 1050, 1020, 780, 1135, 1135, 1060, 1115]),
-  ];
+  const rhand: P = [track(t, T_RHX), track(t, T_RHY)];
   const bendR = kf(t, [0, 6.2, 7.4, 11.0, 11.8], [-1, -1, 1, 1, -1]);
-  const chRot = kf(t, [6.6, 7.6, 8.5, 8.9, 9.3, 10.4, 12], [-25, 75, 80, 150, 60, 60, 85]);
-  const chInHand = t >= 6.6;
-  const s2 = kf(t, [6.6, 7.2], [0, 1]);
+  const chRot = track(t, T_CH);
+  const chInHand = t >= 6.7;
+  const s2 = kf(t, [6.7, 7.3], [0, 1]);
   const cr = (chRot * Math.PI) / 180;
   const chPos: P = chInHand
     ? [rhand[0] + lerp(10, 50 * Math.cos(cr), s2), rhand[1] + lerp(14, 50 * Math.sin(cr), s2)]
     : [footC[0] + 10, footC[1] + 14];
-  const chR = chInHand ? chRot : kf(t, [5.7, 6.4], [0, -25]);
 
   // ---------------- Spider ----------------
-  const anchor: P = [DX + 94, 944];
-  const onShoulder = rotP(anchor, lean, HIP);
-  let sp: P;
+  const anchorL: P = [DX + 94, 944];
+  const handL: P = [DX + 104, 1092];
+  const wxy: P = [wx + aL[0], wy + aL[1]];
+  let spP: P;
   let spW = 0;
-  if (t < 2.35) {
-    sp = [wx + aL[0], wy + aL[1]];
-  } else if (t < 9.28) {
-    sp = onShoulder;
+  if (t < 2.3) {
+    spP = wxy;
+  } else if (t < 3.0) {
+    const b = kf(t, [2.3, 2.6], [0, 1]);
+    const shN = rotP(anchorL, leanV, HIP);
+    spP = [lerp(wxy[0], shN[0], b), lerp(wxy[1], shN[1], b)];
+  } else if (t < 5.1) {
+    const c = kf(t, [3.0, 4.5], [0, 1], ez);
+    const loc: P = [lerp(anchorL[0], handL[0], c) + Math.sin(c * 30) * 4, lerp(anchorL[1], handL[1], c)];
+    spP = rotP(loc, leanV, HIP);
+    spW = c > 0 && c < 1 ? t * 28 : t * 6;
+  } else if (t < 5.9) {
+    const c = kf(t, [5.1, 5.9], [0, 1], ez);
+    const from = rotP(handL, leanV, HIP);
+    spP = [lerp(from[0], KNEE[0], c), lerp(from[1], KNEE[1], c)];
+    spW = t * 32;
+  } else if (t < 8.9) {
+    spP = [KNEE[0] + Math.sin(t * 37) * 1.2, KNEE[1]];
+    spW = Math.sin(t * 14) * 3;
   } else {
-    const a0 = rotP(anchor, 20, HIP);
-    const ft = t - 9.28;
-    sp = [a0[0] + 70 * ft, Math.min(a0[1] + 900 * ft * ft, 1455)];
+    const jt = t - 8.9;
+    if (jt < 0.4) {
+      const u = jt / 0.4;
+      spP = [lerp(KNEE[0], 560, u), lerp(KNEE[1], 1480, u) - 4 * 240 * u * (1 - u)];
+      spW = t * 40;
+    } else {
+      spP = [560 - (t - 9.3) * 280, 1480];
+      spW = t * 45;
+    }
   }
-  if (t < 3.0 || (t > 9.28 && sp[1] < 1455)) spW = t * 20;
 
   // ---------------- Effects ----------------
-  const sk = t >= 9.3 && t < 9.95 ? 1 - (t - 9.3) / 0.65 : 0;
-  const shx = Math.sin(t * 95) * 12 * sk;
-  const shy = Math.cos(t * 80) * 9 * sk;
-  const bs = kf(t, [9.3, 9.38, 9.55, 10.0], [0.1, 1.25, 1.0, 0]);
+  const k = f >= HIT && f < HIT + 12 ? 1 - (f - HIT) / 12 : 0;
+  const shx = Math.sin(f * 2.9) * 26 * k;
+  const shy = Math.cos(f * 3.7) * 20 * k;
+  const shr = Math.sin(f * 2.3) * 1.8 * k;
+  const shs = 1 + 0.045 * k;
+  const camT = `translate(${shx} ${shy}) translate(540 960) rotate(${shr}) scale(${shs}) translate(-540 -960)`;
+  const flash = kf(f, [HIT - 1, HIT, HIT + 3, HIT + 10], [0, 0.9, 0.45, 0]);
+  const bs = kf(t, [9.2, 9.27, 9.45, 9.8], [0.1, 1.15, 0.95, 0]);
   const hc = rotP([wx, wy - 445], wRot, [wx, wy]);
-  const starAlpha = kf(t, [9.35, 9.5], [0, 1]);
+  const starAlpha = kf(t, [9.25, 9.4], [0, 1]);
 
   return (
     <AbsoluteFill style={{backgroundColor: '#FFD166'}}>
       <svg width={1080} height={1920} viewBox="0 0 1080 1920">
-        <g transform={`translate(${shx} ${shy})`}>
+        <g transform={camT}>
           <Background />
           <ChairBack />
           {t < 3.4 && whiteyEl}
@@ -428,47 +505,47 @@ export const MyVideo: React.FC = () => {
           {t >= 3.4 && whiteyEl}
           <Plant />
 
-          {/* Dadi legs */}
-          <Poly pts={[[DX - 20, 1112], [DX + 185, 1105], [DX + 195, 1345]]} w={64} />
-          <Chappal x={DX + 232} y={1398} rot={0} />
-          <ellipse cx={DX + 220} cy={1372} rx={46} ry={19} fill={W} stroke={OUT} strokeWidth={SW} />
-          <Poly pts={[[DX - 10, 1145], [DX + 215, 1152], ankle]} w={70} />
-          {!chInHand && <Chappal x={chPos[0]} y={chPos[1]} rot={chR} />}
-          <ellipse cx={footC[0]} cy={footC[1]} rx={46} ry={19} fill={W} stroke={OUT} strokeWidth={SW} />
+          <g transform={`translate(0 ${dHop})`}>
+            <Poly pts={[[DX - 20, 1112], [DX + 185, 1105], [DX + 195, 1345]]} w={64} />
+            <Chappal x={DX + 232} y={1398} rot={0} />
+            <ellipse cx={DX + 220} cy={1372} rx={46} ry={19} fill={W} stroke={OUT} strokeWidth={SW} />
+            <Poly pts={[[DX - 10, 1145], [DX + 215, 1152], ankle]} w={70} />
+            {!chInHand && <Chappal x={chPos[0]} y={chPos[1]} rot={chRot} />}
+            <ellipse cx={footC[0]} cy={footC[1]} rx={46} ry={19} fill={W} stroke={OUT} strokeWidth={SW} />
 
-          {/* Dadi upper body */}
-          <g transform={`rotate(${lean} ${HIP[0]} ${HIP[1]})`}>
-            <Poly pts={[[DX, 880], [DX, 925]]} w={50} />
-            <rect x={DX - 108} y={918} width={216} height={240} rx={78} fill={W} stroke={OUT} strokeWidth={SW} />
-            <path d={`M${DX - 70} 944 L${DX + 95} 1104 M${DX - 36} 930 L${DX + 100} 1062`} fill="none" stroke={OUT} strokeWidth={SW} strokeLinecap="round" />
-            <g transform={`rotate(${hr} ${DX} 905)`}>
-              <circle cx={DX} cy={692} r={46} fill={W} stroke={OUT} strokeWidth={SW} />
-              <path d={`M${DX - 30} 726 Q${DX} 740 ${DX + 30} 726`} fill="none" stroke={OUT} strokeWidth={SW} strokeLinecap="round" />
-              <circle cx={DX - 96} cy={806} r={18} fill={W} stroke={OUT} strokeWidth={SW} />
-              <circle cx={DX + 96} cy={806} r={18} fill={W} stroke={OUT} strokeWidth={SW} />
-              <circle cx={DX} cy={800} r={95} fill={W} stroke={OUT} strokeWidth={SW} />
-              <path d={`M${DX - 88} 770 Q${DX} 690 ${DX + 88} 770`} fill="none" stroke={OUT} strokeWidth={SW} strokeLinecap="round" />
-              <DadiFace mode={dMode} lk={dLk} />
+            <g transform={`rotate(${leanV} ${HIP[0]} ${HIP[1]})`}>
+              <Poly pts={[[DX, 880], [DX, 925]]} w={50} />
+              <rect x={DX - 108} y={918} width={216} height={240} rx={78} fill={W} stroke={OUT} strokeWidth={SW} />
+              <path d={`M${DX - 70} 944 L${DX + 95} 1104 M${DX - 36} 930 L${DX + 100} 1062`} fill="none" stroke={OUT} strokeWidth={SW} strokeLinecap="round" />
+              <g transform={`rotate(${hr} ${DX} 905)`}>
+                <circle cx={DX} cy={692} r={46} fill={W} stroke={OUT} strokeWidth={SW} />
+                <path d={`M${DX - 30} 726 Q${DX} 740 ${DX + 30} 726`} fill="none" stroke={OUT} strokeWidth={SW} strokeLinecap="round" />
+                <circle cx={DX - 96} cy={806} r={18} fill={W} stroke={OUT} strokeWidth={SW} />
+                <circle cx={DX + 96} cy={806} r={18} fill={W} stroke={OUT} strokeWidth={SW} />
+                <circle cx={DX} cy={800} r={95} fill={W} stroke={OUT} strokeWidth={SW} />
+                <path d={`M${DX - 88} 770 Q${DX} 690 ${DX + 88} 770`} fill="none" stroke={OUT} strokeWidth={SW} strokeLinecap="round" />
+                <DadiFace mode={dMode} lk={dLk} />
+              </g>
+            </g>
+
+            <Cup x={cupX} y={cupY} rot={sip * 10} t={t} />
+            <Arm s={shL} h={lhand} bend={1} lo={95} hi={175} w={46} r={22} />
+            {chInHand && <Chappal x={chPos[0]} y={chPos[1]} rot={chRot} />}
+            <Arm s={shR} h={rhand} bend={bendR} lo={95} hi={175} w={46} r={22} />
+
+            <g transform={`translate(${spP[0]} ${spP[1]}) scale(1.35)`}>
+              <Spider x={0} y={0} w={spW} />
             </g>
           </g>
 
-          <Cup x={cupX} y={cupY} rot={sip * 8} t={t} />
-          <Arm s={shL} h={lhand} bend={1} lo={95} hi={175} w={46} r={22} />
-          {chInHand && <Chappal x={chPos[0]} y={chPos[1]} rot={chR} />}
-          <Arm s={shR} h={rhand} bend={bendR} lo={95} hi={175} w={46} r={22} />
-
-          <Spider x={sp[0]} y={sp[1]} w={spW} />
-
-          {/* BONK burst (no text) */}
-          {t >= 9.3 && t < 10.05 && (
-            <g transform={`translate(835 1150) rotate(${(t - 9.3) * 40}) scale(${bs})`}>
+          {t >= 9.2 && t < 9.8 && (
+            <g transform={`translate(850 1150) rotate(${(t - 9.2) * 40}) scale(${bs})`}>
               <path d={starPath(170, 90, 12)} fill="#FFE600" stroke={OUT} strokeWidth={6} strokeLinejoin="round" />
               <path d={starPath(110, 60, 12)} fill="#FF7A00" stroke={OUT} strokeWidth={4} strokeLinejoin="round" />
             </g>
           )}
 
-          {/* Dizzy stars */}
-          {t >= 9.35 &&
+          {t >= 9.25 &&
             [0, 1, 2, 3, 4].map((i) => {
               const a = t * 6 + (i * Math.PI * 2) / 5;
               const sc = 0.9 + 0.3 * Math.sin(a);
@@ -479,6 +556,7 @@ export const MyVideo: React.FC = () => {
               );
             })}
         </g>
+        <rect x={0} y={0} width={1080} height={1920} fill="#FFFFFF" opacity={flash} />
       </svg>
     </AbsoluteFill>
   );
