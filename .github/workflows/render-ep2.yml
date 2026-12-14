@@ -1,0 +1,30 @@
+name: Render Episode 2
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/ep2/**'
+      - 'sfx/ep2_sfx.py'
+      - '.github/workflows/render-ep2.yml'
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: |
+          [ -f package.json ] || npm init -y
+          npm install
+          node -e "require.resolve('remotion');require.resolve('@remotion/cli/package.json');require.resolve('react-dom')" || npm install remotion@4 @remotion/cli@4 react@18 react-dom@18
+      - name: Make SFX
+        run: python3 sfx/ep2_sfx.py
+      - name: Render
+        run: npx remotion render src/ep2/index.tsx Ep2 out/episode2.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whitestick-episode2
+          path: out/episode2.mp4
