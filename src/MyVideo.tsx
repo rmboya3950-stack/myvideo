@@ -1,563 +1,529 @@
-import {AbsoluteFill, interpolate, spring, useCurrentFrame, Easing} from 'remotion';
+import React from 'react';
+import {AbsoluteFill, Audio, Easing, interpolate, spring, staticFile, useCurrentFrame} from 'remotion';
 
-type P = [number, number];
-const OUT = '#141414';
-const W = '#FFFFFF';
-const SW = 4.5;
-const BG = '#3b1f4a';
-const DX = 500;
-const HIP: P = [DX, 1130];
+/* ------------------------------------------------------------------ *
+ *  MyVideo — 1080x1920 · 60 FPS · 2700 frames (45 s)
+ *  Style: dark-teal glowing SVG (same helper system as rice_template)
+ *  Audio: public/voiceover.mp3
+ * ------------------------------------------------------------------ */
 
-const kf = (t: number, ts: number[], vs: number[], easing?: (n: number) => number) =>
-  interpolate(t, ts, vs, {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing});
-const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
-const rotP = (p: P, deg: number, c: P): P => {
-  const r = (deg * Math.PI) / 180;
-  const dx = p[0] - c[0];
-  const dy = p[1] - c[1];
-  return [c[0] + dx * Math.cos(r) - dy * Math.sin(r), c[1] + dx * Math.sin(r) + dy * Math.cos(r)];
+const FPS = 60;
+const TOTAL = 2700;
+
+const C = {
+  bg0: '#021417',
+  teal: '#19e6cf',
+  cyan: '#3ee7ff',
+  ice: '#a8e4ff',
+  amber: '#ffb627',
+  red: '#ff3d55',
+  cream: '#ffe8b5',
+  text: '#e8fffb',
+  dim: '#0b3a40',
 };
-const ik = (a: P, b: P, l: number, sign: number): P => {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const raw = Math.hypot(dx, dy) || 1;
-  const d = Math.min(raw, 2 * l - 1);
-  const ux = dx / raw;
-  const uy = dy / raw;
-  const aa = d / 2;
-  const h = Math.sqrt(Math.max(0, l * l - aa * aa));
-  return [a[0] + ux * aa - uy * h * sign, a[1] + uy * aa + ux * h * sign];
+const FONT = "'Poppins','Montserrat','Noto Sans Devanagari','Segoe UI',system-ui,sans-serif";
+const MONO = "'Roboto Mono','Courier New',monospace";
+
+const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
+const lerp = (f: number, a: number[], b: number[]) => interpolate(f, a, b, {...clamp, easing: Easing.inOut(Easing.ease)});
+const lin = (f: number, a: number[], b: number[]) => interpolate(f, a, b, clamp);
+const pop = (f: number, at: number, damping = 11) => spring({frame: f - at, fps: FPS, config: {damping, stiffness: 140, mass: 0.7}});
+const rnd = (n: number) => {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
 };
-const starPath = (r1: number, r2: number, n = 5) => {
-  let d = '';
-  for (let i = 0; i < n * 2; i++) {
-    const r = i % 2 ? r2 : r1;
-    const a = (Math.PI * i) / n - Math.PI / 2;
-    d += (i ? 'L' : 'M') + (Math.cos(a) * r).toFixed(1) + ' ' + (Math.sin(a) * r).toFixed(1);
-  }
-  return d + 'Z';
+const mod = (n: number, m: number) => ((n % m) + m) % m;
+const pad = (n: number) => String(n).padStart(2, '0');
+const polar = (cx: number, cy: number, r: number, deg: number): [number, number] => [
+  cx + r * Math.cos((deg * Math.PI) / 180),
+  cy + r * Math.sin((deg * Math.PI) / 180),
+];
+const arcPath = (cx: number, cy: number, r: number, a0: number, a1: number) => {
+  const [x0, y0] = polar(cx, cy, r, a0);
+  const [x1, y1] = polar(cx, cy, r, a1);
+  return `M${x0} ${y0} A${r} ${r} 0 ${Math.abs(a1 - a0) > 180 ? 1 : 0} 1 ${x1} ${y1}`;
 };
 
-const Poly: React.FC<{pts: P[]; w: number}> = ({pts, w}) => {
-  const s = pts.map((p) => p[0] + ',' + p[1]).join(' ');
-  return (
-    <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points={s} stroke={OUT} strokeWidth={w + SW * 2} />
-      <polyline points={s} stroke={W} strokeWidth={w} />
-    </g>
-  );
-};
-const Hand: React.FC<{p: P; r?: number}> = ({p, r = 18}) => (
-  <circle cx={p[0]} cy={p[1]} r={r} fill={W} stroke={OUT} strokeWidth={SW} />
+const DROP = 'M0 -26 Q18 0 14 9 A15 15 0 1 1 -14 9 Q-18 0 0 -26Z';
+const DOUGH = 'M-270 0 Q-250 -190 0 -200 Q250 -190 270 0 Q0 44 -270 0 Z';
+
+/* ----------------------------- defs ------------------------------ */
+
+const Defs = () => (
+  <defs>
+    <filter id="glowSoft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="b" />
+      <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+    </filter>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="8" result="b" />
+      <feMerge><feMergeNode in="b" /><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+    </filter>
+    <filter id="glowBig" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="18" result="b" />
+      <feMerge><feMergeNode in="b" /><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+    </filter>
+    <radialGradient id="bgGrad" cx="50%" cy="42%" r="78%">
+      <stop offset="0" stopColor="#0b4f55" />
+      <stop offset="0.55" stopColor="#052a2f" />
+      <stop offset="1" stopColor="#010b0d" />
+    </radialGradient>
+    <radialGradient id="tealHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stopColor={C.teal} stopOpacity={0.45} />
+      <stop offset="1" stopColor={C.teal} stopOpacity={0} />
+    </radialGradient>
+    <radialGradient id="redHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stopColor={C.red} stopOpacity={0.6} />
+      <stop offset="1" stopColor={C.red} stopOpacity={0} />
+    </radialGradient>
+    <radialGradient id="iceHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stopColor={C.ice} stopOpacity={0.4} />
+      <stop offset="1" stopColor={C.ice} stopOpacity={0} />
+    </radialGradient>
+    <linearGradient id="doughGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stopColor="#fff3d2" />
+      <stop offset="1" stopColor="#efc986" />
+    </linearGradient>
+    <linearGradient id="topDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stopColor="#1d0e04" stopOpacity={0.95} />
+      <stop offset="0.7" stopColor="#3a1f0a" stopOpacity={0.4} />
+      <stop offset="1" stopColor="#3a1f0a" stopOpacity={0} />
+    </linearGradient>
+    <linearGradient id="barGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stopColor={C.teal} />
+      <stop offset="1" stopColor={C.red} />
+    </linearGradient>
+    <clipPath id="doughClip"><path d={DOUGH} /></clipPath>
+  </defs>
 );
-const Arm: React.FC<{s: P; h: P; bend: number; lo: number; hi: number; w: number; r: number}> = ({s, h, bend, lo, hi, w, r}) => {
-  const d = Math.hypot(h[0] - s[0], h[1] - s[1]);
-  const l = Math.min(hi, Math.max(lo, d * 0.56));
-  const e1 = ik(s, h, l, 1);
-  const e2 = ik(s, h, l, -1);
-  const k = (1 - bend) / 2;
-  const e: P = [e1[0] * (1 - k) + e2[0] * k, e1[1] * (1 - k) + e2[1] * k];
-  return (
-    <g>
-      <Poly pts={[s, e, h]} w={w} />
-      <Hand p={h} r={r} />
-    </g>
-  );
-};
 
-const Chappal: React.FC<{x: number; y: number; rot: number; sole?: string; strap?: string; s?: number}> = ({x, y, rot, sole = '#FF4D8D', strap = '#FFD60A', s = 1}) => (
-  <g transform={`translate(${x} ${y}) rotate(${rot}) scale(${s})`}>
-    <path d="M-60 0 Q-62 -22 -30 -24 L40 -24 Q68 -22 66 0 Q64 22 36 24 L-30 24 Q-60 22 -60 0Z" fill={sole} stroke={BG} strokeWidth={4} />
-    <path d="M-8 -20 Q14 -62 38 -18" fill="none" stroke={BG} strokeWidth={22} strokeLinecap="round" />
-    <path d="M-8 -20 Q14 -62 38 -18" fill="none" stroke={strap} strokeWidth={14} strokeLinecap="round" />
-    <circle cx={-36} cy={0} r={7} fill={strap} />
+/* --------------------------- background -------------------------- */
+
+const Background = ({f}: {f: number}) => (
+  <g>
+    <rect width={1080} height={1920} fill="url(#bgGrad)" />
+    <g stroke={C.teal} strokeWidth={1} opacity={0.07}>
+      {Array.from({length: 14}, (_, i) => <path key={`v${i}`} d={`M${i * 80} 0 V1920`} />)}
+      {Array.from({length: 25}, (_, i) => <path key={`h${i}`} d={`M0 ${i * 80} H1080`} />)}
+    </g>
+    <g filter="url(#glowSoft)">
+      {Array.from({length: 34}, (_, i) => {
+        const sp = 0.25 + rnd(i + 3) * 0.7;
+        const y = mod(rnd(i + 40) * 1920 - f * sp, 1920);
+        const x = rnd(i + 11) * 1080 + Math.sin(f * 0.01 + i) * 18;
+        return <circle key={i} cx={x} cy={y} r={2 + rnd(i + 70) * 3} fill={C.teal} opacity={0.15 + 0.35 * Math.abs(Math.sin(f * 0.03 + i))} />;
+      })}
+    </g>
+    <rect x={0} y={1890} width={1080} height={6} fill={C.dim} />
+    <rect x={0} y={1890} width={(1080 * f) / TOTAL} height={6} fill={C.teal} filter="url(#glowSoft)" />
   </g>
 );
 
-const Spider: React.FC<{x: number; y: number; w: number}> = ({x, y, w}) => (
-  <g transform={`translate(${x} ${y})`}>
-    {[-1, 1].map((d) =>
-      [0, 1, 2, 3].map((i) => (
-        <path
-          key={d + '-' + i}
-          d={`M0 0 Q${d * (28 + i * 6)} ${-30 + i * 6 + Math.sin(w + i) * 6} ${d * (44 + i * 6)} ${6 + i * 10}`}
-          fill="none"
-          stroke="#0b0b0b"
-          strokeWidth={4}
-          strokeLinecap="round"
-        />
-      ))
-    )}
-    <ellipse cx={0} cy={4} rx={20} ry={17} fill="#0b0b0b" />
-    <circle cx={0} cy={-14} r={11} fill="#0b0b0b" />
-    <circle cx={-4} cy={-16} r={3} fill="#FF2D2D" />
-    <circle cx={4} cy={-16} r={3} fill="#FF2D2D" />
-  </g>
-);
+/* ----------------------------- title ----------------------------- */
 
-const Cup: React.FC<{x: number; y: number; rot: number; t: number}> = ({x, y, rot, t}) => (
-  <g transform={`translate(${x} ${y}) rotate(${rot})`}>
-    <ellipse cx={0} cy={36} rx={58} ry={12} fill="#4CC9F0" stroke={BG} strokeWidth={4} />
-    <path d="M38 -14 Q74 -12 62 14 Q54 28 30 24" fill="none" stroke={BG} strokeWidth={15} strokeLinecap="round" />
-    <path d="M38 -14 Q74 -12 62 14 Q54 28 30 24" fill="none" stroke="#F72585" strokeWidth={7} strokeLinecap="round" />
-    <path d="M-40 -28 L40 -28 Q40 30 0 36 Q-40 30 -40 -28Z" fill="#F72585" stroke={BG} strokeWidth={4} />
-    <ellipse cx={0} cy={-28} rx={40} ry={9} fill="#9C5B2E" stroke={BG} strokeWidth={4} />
-    <path d="M-30 -8 Q0 8 30 -8" stroke="#FFD60A" strokeWidth={6} fill="none" strokeLinecap="round" />
-    {[0, 1, 2].map((i) => {
-      const x0 = -18 + i * 18;
-      const s = 7 * Math.sin(t * 3 + i * 1.7);
-      return <path key={i} d={`M${x0} -42 q${s} -14 0 -28 q${-s} -14 0 -28`} fill="none" stroke="#FFFFFF" strokeWidth={5} strokeLinecap="round" opacity={0.8} />;
+const Title = ({lf, lines, accent}: {lf: number; lines: string[]; accent: string}) => (
+  <g textAnchor="middle" fontFamily={FONT} fontWeight={800} filter="url(#glow)">
+    {lines.map((t, i) => {
+      const p = pop(lf, 6 + i * 8, 12);
+      return (
+        <text key={t} x={540} y={250 + i * 125} fontSize={104} letterSpacing={2}
+          fill={i === lines.length - 1 ? accent : C.text} opacity={Math.min(1, p)}
+          transform={`translate(0 ${(1 - Math.min(1, p)) * 40})`}>{t}</text>
+      );
     })}
   </g>
 );
 
-const WhiteyFace: React.FC<{mode: string; lk: number}> = ({mode, lk}) => {
-  const st = {fill: 'none', stroke: OUT, strokeWidth: SW, strokeLinecap: 'round' as const};
-  if (mode === 'laugh')
-    return (
-      <g>
-        <path d="M-44 -336 Q-28 -362 -12 -336 M12 -336 Q28 -362 44 -336" {...st} />
-        <path d="M-36 -312 Q0 -252 36 -312 Z" fill={OUT} stroke={OUT} strokeWidth={SW} strokeLinejoin="round" />
-      </g>
-    );
-  if (mode === 'shock')
-    return (
-      <g>
-        <circle cx={-28} cy={-338} r={22} fill={W} stroke={OUT} strokeWidth={SW} />
-        <circle cx={28} cy={-338} r={22} fill={W} stroke={OUT} strokeWidth={SW} />
-        <circle cx={-28} cy={-338} r={5} fill={OUT} />
-        <circle cx={28} cy={-338} r={5} fill={OUT} />
-        <path d="M-50 -374 Q-30 -392 -10 -374 M10 -374 Q30 -392 50 -374" {...st} />
-        <ellipse cx={0} cy={-296} rx={14} ry={20} fill={OUT} />
-      </g>
-    );
-  if (mode === 'dizzy')
-    return (
-      <g>
-        <path d="M-42 -352 L-16 -326 M-16 -352 L-42 -326 M16 -352 L42 -326 M42 -352 L16 -326" {...st} strokeWidth={6} />
-        <path d="M-30 -298 Q-15 -316 0 -298 T30 -298" {...st} />
-      </g>
-    );
+/* ------------------------------ bowl ----------------------------- */
+
+const Bowl = ({x, y, s = 1, darken = 0, children}: {x: number; y: number; s?: number; darken?: number; children?: React.ReactNode}) => (
+  <g transform={`translate(${x} ${y}) scale(${s})`}>
+    <g filter="url(#glowSoft)">
+      <path d="M-300 0 Q-300 340 0 340 Q300 340 300 0 Z" fill="rgba(25,230,207,0.10)" stroke={C.teal} strokeWidth={8} strokeLinejoin="round" />
+      <path d="M-215 250 Q0 300 215 250" fill="none" stroke={C.teal} strokeWidth={4} opacity={0.4} />
+    </g>
+    <path d={DOUGH} fill={C.cream} opacity={0.3} filter="url(#glow)" />
+    <path d={DOUGH} fill="url(#doughGrad)" />
+    <path d={DOUGH} fill="url(#topDark)" opacity={darken} />
+    <g clipPath="url(#doughClip)">{children}</g>
+    <ellipse cx={0} cy={0} rx={300} ry={36} fill="none" stroke={C.teal} strokeWidth={8} filter="url(#glowSoft)" />
+  </g>
+);
+
+/* ---------------------------- scene 1 ---------------------------- */
+// 0–5 s : glowing dough bowl + red cross — POISON OR MYTH?
+
+const Scene1 = ({lf}: {lf: number}) => {
+  const float = Math.sin(lf * 0.04) * 10;
+  const glowP = 0.6 + 0.4 * Math.sin(lf * 0.08);
+  const p1 = lin(lf, [70, 100], [0, 1]);
+  const p2 = lin(lf, [100, 130], [0, 1]);
+  const crossOp = lerp(lf, [210, 270], [1, 0.5]);
+  const hit = lf >= 130 ? 1 - pop(lf, 130, 7) : 0;
+  const bowlIn = Math.min(1.05, pop(lf, 0, 13));
   return (
     <g>
-      <circle cx={-28} cy={-338} r={17} fill={W} stroke={OUT} strokeWidth={SW} />
-      <circle cx={28} cy={-338} r={17} fill={W} stroke={OUT} strokeWidth={SW} />
-      <circle cx={-28 + lk} cy={-336} r={8} fill={OUT} />
-      <circle cx={28 + lk} cy={-336} r={8} fill={OUT} />
-      <path d="M-50 -368 L-12 -354 M50 -368 L12 -354" {...st} strokeWidth={6} />
-      <path d="M-30 -306 Q0 -284 34 -312" {...st} />
+      <circle cx={540} cy={1060} r={470} fill="url(#tealHalo)" opacity={0.8 * glowP} />
+      <circle cx={540} cy={1060} r={430} fill="url(#redHalo)" opacity={lerp(lf, [100, 150], [0, 1]) * glowP} />
+      <Bowl x={540} y={1060 + float} s={1.2 * bowlIn * (1 + hit * 0.05)} />
+      <g filter="url(#glow)" opacity={crossOp} stroke={C.red} strokeWidth={28} strokeLinecap="round" fill="none">
+        <path d="M310 830 L770 1290" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - p1} />
+        <path d="M770 830 L310 1290" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - p2} />
+      </g>
+      {lf > 150 && (
+        <g filter="url(#glow)" fontFamily={FONT} fontWeight={800} fill={C.teal} textAnchor="middle">
+          {[[240, 760, 0], [840, 800, 1.6], [700, 640, 3.1]].map(([x, y, ph], i) => (
+            <text key={i} x={x} y={y + Math.sin(lf * 0.06 + ph) * 14} fontSize={130} opacity={Math.min(1, pop(lf, 150 + i * 14, 12))}>?</text>
+          ))}
+        </g>
+      )}
+      <Title lf={lf} lines={['POISON OR', 'MYTH?']} accent={C.red} />
     </g>
   );
 };
 
-const Whitey: React.FC<{x: number; y: number; rot: number; sq: number; sw: number; aL: P; aR: P; mode: string; lk: number}> = (p) => (
-  <g transform={`translate(${p.x} ${p.y}) rotate(${p.rot})`}>
-    <g transform={`scale(1 ${p.sq})`}>
-      <Poly pts={[[-22, -125], [-30 + p.sw, -14]]} w={30} />
-      <Poly pts={[[22, -125], [30 - p.sw, -14]]} w={30} />
-      <ellipse cx={-36 + p.sw} cy={-8} rx={30} ry={14} fill={W} stroke={OUT} strokeWidth={SW} />
-      <ellipse cx={36 - p.sw} cy={-8} rx={30} ry={14} fill={W} stroke={OUT} strokeWidth={SW} />
-      <ellipse cx={0} cy={-195} rx={62} ry={85} fill={W} stroke={OUT} strokeWidth={SW} />
-      <Arm s={[-52, -235]} h={p.aL} bend={1} lo={60} hi={125} w={26} r={17} />
-      <Arm s={[52, -235]} h={p.aR} bend={-1} lo={60} hi={125} w={26} r={17} />
-      <path d="M-8 -408 Q-16 -452 12 -446 Q2 -432 10 -408" fill={W} stroke={OUT} strokeWidth={SW} strokeLinejoin="round" />
-      <circle cx={0} cy={-335} r={78} fill={W} stroke={OUT} strokeWidth={SW} />
-      <WhiteyFace mode={p.mode} lk={p.lk} />
-    </g>
-  </g>
-);
+/* ---------------------------- scene 2 ---------------------------- */
+// 5–14 s : zoom into dough, cyan water drops, multiplying amber microbes
 
-const DadiFace: React.FC<{mode: string; lk: P}> = ({mode, lk}) => {
-  const cy = 806;
-  const st = {fill: 'none', stroke: OUT, strokeWidth: SW, strokeLinecap: 'round' as const};
-  const eye = (cx: number) => {
-    if (mode === 'happy') return <path key={cx} d={`M${cx - 17} ${cy + 5} Q${cx} ${cy - 15} ${cx + 17} ${cy + 5}`} {...st} />;
-    return (
-      <g key={cx}>
-        <circle cx={cx + lk[0]} cy={cy + lk[1] + (mode === 'smirk' ? 4 : 0)} r={9} fill={OUT} />
-        {mode === 'smirk' && <path d={`M${cx - 26} ${cy - 6} L${cx + 26} ${cy - 10}`} stroke={OUT} strokeWidth={8} strokeLinecap="round" />}
-      </g>
-    );
-  };
-  let brows;
-  if (mode === 'angry' || mode === 'yell') brows = <path d={`M${DX - 76} 772 L${DX - 16} 794 M${DX + 76} 772 L${DX + 16} 794`} {...st} strokeWidth={7} />;
-  else if (mode === 'flat') brows = <path d={`M${DX - 72} 766 Q${DX - 44} 752 ${DX - 16} 766 M${DX + 16} 766 Q${DX + 44} 752 ${DX + 72} 766`} {...st} />;
-  else if (mode === 'smirk') brows = <path d={`M${DX - 72} 770 L${DX - 18} 770 M${DX + 18} 764 Q${DX + 44} 750 ${DX + 72} 762`} {...st} />;
-  else brows = <path d={`M${DX - 72} 770 Q${DX - 44} 760 ${DX - 16} 770 M${DX + 16} 770 Q${DX + 44} 760 ${DX + 72} 770`} {...st} />;
-  let mouth;
-  if (mode === 'happy') mouth = <path d={`M${DX - 24} 862 Q${DX} 886 ${DX + 24} 862`} {...st} />;
-  else if (mode === 'flat') mouth = <path d={`M${DX - 18} 870 L${DX + 18} 870`} {...st} />;
-  else if (mode === 'smirk') mouth = <path d={`M${DX - 22} 872 Q${DX + 4} 878 ${DX + 26} 860`} {...st} />;
-  else if (mode === 'angry') mouth = <path d={`M${DX - 28} 878 Q${DX} 860 ${DX + 28} 878`} {...st} />;
-  else mouth = <ellipse cx={DX} cy={876} rx={32} ry={26} fill={OUT} />;
+const MICROBES = Array.from({length: 90}, (_, k) => ({
+  tb: k < 40 ? 100 + k * 7 : 380 + (k - 40) * 3,
+  x: -200 + rnd(k + 1) * 400,
+  y: -165 + rnd(k + 77) * 150,
+  r: 8 + rnd(k + 33) * 9,
+  rot: rnd(k + 5) * 180,
+  rod: k % 2 === 0,
+  k,
+}));
+
+const Scene2 = ({lf}: {lf: number}) => {
+  const s = 1 + 0.6 * lerp(lf, [0, 260], [0, 1]);
+  const ty = 1000 + 100 * s;
+  const impact = 1000 - 75 * s;
+  const water = lerp(lf, [60, 260], [0, 300]);
+  const xs = [540, 455, 625, 500, 590, 540];
   return (
     <g>
-      <circle cx={DX - 44} cy={cy} r={32} fill={W} stroke={OUT} strokeWidth={SW} />
-      <circle cx={DX + 44} cy={cy} r={32} fill={W} stroke={OUT} strokeWidth={SW} />
-      <path d={`M${DX - 12} 802 Q${DX} 794 ${DX + 12} 802 M${DX - 76} 802 L${DX - 95} 796 M${DX + 76} 802 L${DX + 95} 796`} {...st} />
-      {eye(DX - 44)}
-      {eye(DX + 44)}
-      {brows}
-      <path d={`M${DX} 824 Q${DX + 14} 842 ${DX} 848`} {...st} />
-      {mouth}
+      <circle cx={540} cy={1050} r={520} fill="url(#tealHalo)" opacity={0.7} />
+      <Bowl x={540} y={ty} s={s}>
+        <circle cx={0} cy={-100} r={water} fill={C.cyan} opacity={0.16} />
+        <g filter="url(#glowSoft)">
+          {MICROBES.map((m) => {
+            if (lf < m.tb) return null;
+            const p = Math.min(1.2, pop(lf, m.tb, 8));
+            const wx = Math.sin(lf * 0.07 + m.k) * 4;
+            const wy = Math.cos(lf * 0.06 + m.k * 2) * 4;
+            return m.rod ? (
+              <rect key={m.k} x={-m.r * 1.4} y={-m.r * 0.55} width={m.r * 2.8} height={m.r * 1.1} rx={m.r * 0.55} fill={C.amber}
+                transform={`translate(${m.x + wx} ${m.y + wy}) rotate(${m.rot}) scale(${p})`} />
+            ) : (
+              <g key={m.k} transform={`translate(${m.x + wx} ${m.y + wy}) scale(${p})`}>
+                <circle r={m.r} fill={C.amber} />
+                <circle cx={m.r * 0.9} cy={-m.r * 0.7} r={m.r * 0.5} fill={C.amber} />
+                <circle r={m.r * 0.35} fill="#fff3c4" opacity={0.8} />
+              </g>
+            );
+          })}
+        </g>
+      </Bowl>
+      <g filter="url(#glow)">
+        {lf > 40 && lf < 360 && xs.map((x, i) => {
+          const ph = lf - 40 - i * 11;
+          if (ph < 0) return null;
+          const t = mod(ph, 66) / 66;
+          if (t < 0.72) {
+            const q = t / 0.72;
+            return (
+              <g key={i} transform={`translate(${x} ${540 + (impact - 540) * q * q}) scale(1.5)`}>
+                <path d={DROP} fill={C.cyan} />
+              </g>
+            );
+          }
+          const r = (t - 0.72) / 0.28;
+          return <ellipse key={i} cx={x} cy={impact} rx={10 + r * 70} ry={3 + r * 12} fill="none" stroke={C.cyan} strokeWidth={4} opacity={1 - r} />;
+        })}
+      </g>
+      <Title lf={lf} lines={['FERMENTATION', 'STARTS']} accent={C.amber} />
     </g>
   );
 };
 
-const Background: React.FC = () => (
-  <g>
-    <rect x={-30} y={-30} width={1140} height={1340} fill="#FFD166" />
-    {Array.from({length: 10}).map((_, i) => (
-      <rect key={'s' + i} x={i * 120} y={0} width={60} height={1300} fill="#FFC24B" />
-    ))}
-    {Array.from({length: 36}).map((_, i) => (
-      <circle key={'d' + i} cx={(i * 197 + 40) % 1080} cy={110 + ((i * 131) % 1000)} r={9} fill="#FF8FAB" opacity={0.55} />
-    ))}
-    <rect x={-30} y={-30} width={1140} height={100} fill="#EF476F" />
-    {Array.from({length: 13}).map((_, i) => (
-      <circle key={'c' + i} cx={i * 90} cy={70} r={45} fill="#EF476F" />
-    ))}
-    <rect x={-30} y={1150} width={1140} height={150} fill="#06D6A0" />
-    {Array.from({length: 7}).map((_, i) => (
-      <rect key={'p' + i} x={i * 180 - 70} y={1172} width={140} height={110} rx={12} fill="#05B88A" />
-    ))}
-    <rect x={-30} y={1300} width={1140} height={700} fill="#D98B55" />
-    {Array.from({length: 10}).map((_, i) => (
-      <g key={'f' + i}>
-        <rect x={-30} y={1300 + i * 70} width={1140} height={3} fill="#B9672F" />
-        {Array.from({length: 6}).map((_, j) => (
-          <rect key={j} x={j * 210 + (i % 2) * 105} y={1300 + i * 70} width={3} height={70} fill="#B9672F" />
-        ))}
+/* ---------------------------- scene 3 ---------------------------- */
+// 14–24 s : 4°C icy gauge + 24-hour clock + dough top darkening
+
+const FLAKES = Array.from({length: 9}, (_, i) => ({x: rnd(i + 200) * 1080, sp: 0.5 + rnd(i + 210) * 0.9, r: 18 + rnd(i + 220) * 18, o: rnd(i + 230) * 1920}));
+
+const Scene3 = ({lf}: {lf: number}) => {
+  const gcx = 540;
+  const gcy = 720;
+  const gr = 250;
+  const temp = lerp(lf, [30, 130], [30, 4]) + (lf > 130 ? Math.sin(lf * 0.12) * 0.25 : 0);
+  const ang = 180 + (temp / 40) * 180;
+  const [nx, ny] = polar(gcx, gcy, gr - 30, ang);
+  const gIn = Math.min(1, pop(lf, 10, 14));
+  const cp = lin(lf, [330, 560], [0, 1]);
+  const clockIn = Math.min(1.05, pop(lf, 200, 12));
+  const handAng = -90 + cp * 360;
+  const [hx, hy] = polar(540, 1230, 120, handAng);
+  const darken = lerp(lf, [450, 590], [0, 1]);
+  return (
+    <g>
+      <rect width={1080} height={1920} fill={C.ice} opacity={0.04 + 0.02 * Math.sin(lf * 0.05)} />
+      <circle cx={gcx} cy={gcy} r={420} fill="url(#iceHalo)" opacity={0.8} />
+      <g filter="url(#glowSoft)" opacity={0.7}>
+        {FLAKES.map((fl, i) => {
+          const y = mod(fl.o + lf * fl.sp, 1920);
+          return (
+            <g key={i} transform={`translate(${fl.x + Math.sin(lf * 0.02 + i) * 30} ${y}) rotate(${lf * 0.8 + i * 20})`} stroke={C.ice} strokeWidth={3} strokeLinecap="round">
+              {[0, 60, 120].map((a) => <path key={a} d={`M0 ${-fl.r} V${fl.r}`} transform={`rotate(${a})`} />)}
+            </g>
+          );
+        })}
       </g>
-    ))}
-    <rect x={-30} y={1290} width={1140} height={20} fill="#8338EC" />
-    <ellipse cx={540} cy={1620} rx={620} ry={200} fill="#EF476F" />
-    <ellipse cx={540} cy={1620} rx={560} ry={170} fill="#FFD166" />
-    <ellipse cx={540} cy={1620} rx={500} ry={145} fill="#118AB2" />
-    <ellipse cx={540} cy={1620} rx={400} ry={105} fill="#0B6E94" />
-    {Array.from({length: 16}).map((_, i) => (
-      <circle key={'r' + i} cx={540 + Math.cos((i / 16) * Math.PI * 2) * 530} cy={1620 + Math.sin((i / 16) * Math.PI * 2) * 157} r={9} fill="#EF476F" />
-    ))}
-    <ellipse cx={500} cy={1415} rx={340} ry={26} fill="#000" opacity={0.18} />
-    {/* window */}
-    <rect x={90} y={215} width={470} height={14} rx={7} fill="#FFB703" />
-    <rect x={140} y={250} width={380} height={450} rx={14} fill="#FB5607" />
-    <rect x={160} y={270} width={340} height={410} fill="#8ECAE6" />
-    <circle cx={400} cy={360} r={52} fill="#FFD60A" />
-    <ellipse cx={250} cy={350} rx={60} ry={24} fill="#F1FAFF" />
-    <ellipse cx={290} cy={334} rx={40} ry={22} fill="#F1FAFF" />
-    <path d="M160 600 Q260 520 340 590 T500 560 L500 680 L160 680Z" fill="#52B788" />
-    <rect x={322} y={270} width={16} height={410} fill="#FB5607" />
-    <rect x={160} y={462} width={340} height={16} fill="#FB5607" />
-    <path d="M100 232 L200 232 Q170 480 215 700 L100 700Z" fill="#FF006E" />
-    <path d="M560 232 L460 232 Q490 480 445 700 L560 700Z" fill="#3A86FF" />
-    <path d="M140 240 Q125 480 150 700 M520 240 Q535 480 510 700" stroke="#00000022" strokeWidth={5} fill="none" />
-    <rect x={120} y={700} width={420} height={24} rx={8} fill="#8338EC" />
-    {/* lamp */}
-    <line x1={620} y1={60} x2={620} y2={205} stroke={BG} strokeWidth={4} />
-    <path d="M565 290 L595 205 L645 205 L675 290Z" fill="#FF9F1C" stroke={BG} strokeWidth={4} />
-    <path d="M580 250 L660 250" stroke="#FFD60A" strokeWidth={8} />
-    <ellipse cx={620} cy={300} rx={90} ry={22} fill="#FFF3B0" opacity={0.45} />
-    {/* picture */}
-    <clipPath id="pic">
-      <rect x={748} y={318} width={214} height={204} />
-    </clipPath>
-    <rect x={730} y={300} width={250} height={240} rx={12} fill="#8338EC" />
-    <rect x={748} y={318} width={214} height={204} fill="#A0E7E5" />
-    <g clipPath="url(#pic)">
-      <ellipse cx={855} cy={540} rx={150} ry={90} fill="#38B000" />
-      <circle cx={915} cy={370} r={28} fill="#FFD60A" />
-      <line x1={820} y1={520} x2={820} y2={440} stroke="#2D6A4F" strokeWidth={6} />
-      <circle cx={820} cy={430} r={24} fill="#FF006E" />
-      <circle cx={820} cy={430} r={9} fill="#FFD60A" />
+      <g opacity={gIn}>
+        <path d={arcPath(gcx, gcy, gr, 180, 360)} fill="none" stroke={C.dim} strokeWidth={30} strokeLinecap="round" />
+        <path d={arcPath(gcx, gcy, gr, 180, Math.max(181, ang))} fill="none" stroke={C.ice} strokeWidth={30} strokeLinecap="round" filter="url(#glow)" />
+        <g stroke={C.ice} strokeWidth={4} opacity={0.8}>
+          {Array.from({length: 9}, (_, i) => {
+            const a = 180 + (i / 8) * 180;
+            const [x0, y0] = polar(gcx, gcy, gr + 24, a);
+            const [x1, y1] = polar(gcx, gcy, gr + 44, a);
+            return <path key={i} d={`M${x0} ${y0} L${x1} ${y1}`} />;
+          })}
+        </g>
+        <g fontFamily={FONT} fontWeight={600} fontSize={34} fill={C.ice} textAnchor="middle" opacity={0.75}>
+          {[0, 10, 20, 30, 40].map((t) => {
+            const [x, y] = polar(gcx, gcy, gr + 80, 180 + (t / 40) * 180);
+            return <text key={t} x={x} y={y + 12}>{t}</text>;
+          })}
+        </g>
+        <path d={`M${gcx} ${gcy} L${nx} ${ny}`} stroke={C.text} strokeWidth={10} strokeLinecap="round" filter="url(#glowSoft)" />
+        <circle cx={gcx} cy={gcy} r={20} fill={C.ice} filter="url(#glow)" />
+        <g fontFamily={FONT} fontWeight={800} textAnchor="middle" filter="url(#glow)">
+          <text x={gcx} y={gcy + 135} fontSize={130} fill={C.ice}>{Math.round(temp)}°C</text>
+        </g>
+        <text x={gcx} y={gcy + 190} fontFamily={FONT} fontWeight={600} fontSize={38} fill={C.ice} textAnchor="middle" opacity={0.8} letterSpacing={6}>FRIDGE</text>
+      </g>
+      <g transform={`translate(540 1230) scale(${clockIn}) translate(-540 -1230)`} opacity={Math.min(1, clockIn)}>
+        <circle cx={540} cy={1230} r={170} fill="rgba(62,231,255,0.06)" stroke={C.dim} strokeWidth={14} />
+        <g transform="rotate(-90 540 1230)" fill="none" strokeWidth={14} strokeLinecap="round" filter="url(#glowSoft)">
+          <circle cx={540} cy={1230} r={170} stroke={C.cyan} pathLength={1} strokeDasharray={1} strokeDashoffset={1 - cp} />
+          <circle cx={540} cy={1230} r={170} stroke={C.amber} pathLength={1} strokeDasharray={1} strokeDashoffset={1 - cp} opacity={cp} />
+        </g>
+        <g stroke={C.ice} strokeWidth={3} opacity={0.7}>
+          {Array.from({length: 24}, (_, i) => {
+            const [x0, y0] = polar(540, 1230, 140, i * 15 - 90);
+            const [x1, y1] = polar(540, 1230, i % 6 === 0 ? 118 : 128, i * 15 - 90);
+            return <path key={i} d={`M${x0} ${y0} L${x1} ${y1}`} />;
+          })}
+        </g>
+        <path d={`M540 1230 L${hx} ${hy}`} stroke={C.text} strokeWidth={9} strokeLinecap="round" filter="url(#glowSoft)" />
+        <circle cx={540} cy={1230} r={12} fill={C.text} />
+        <g fontFamily={FONT} fontWeight={800} textAnchor="middle" fill={C.text} filter="url(#glowSoft)">
+          <text x={540} y={1310} fontSize={46}>{Math.floor(cp * 24)}h</text>
+        </g>
+        <text x={540} y={1450} fontFamily={FONT} fontWeight={700} fontSize={40} fill={C.cyan} textAnchor="middle" letterSpacing={6}>24 HOURS</text>
+      </g>
+      <Bowl x={540} y={1640} s={0.55 * Math.min(1, pop(lf, 300, 14))} darken={darken} />
+      <Title lf={lf} lines={['4°C = SLOW,', 'NOT STOP']} accent={C.ice} />
     </g>
-    {/* side table + teapot */}
-    <rect x={20} y={1160} width={230} height={28} rx={10} fill="#8D5524" />
-    <rect x={45} y={1188} width={24} height={215} fill="#6F4518" />
-    <rect x={200} y={1188} width={24} height={215} fill="#6F4518" />
-    <path d="M178 1100 Q222 1082 232 1056 Q218 1104 188 1128 Z" fill="#3A86FF" stroke={BG} strokeWidth={4} />
-    <path d="M80 1090 Q38 1090 44 1125 Q50 1146 86 1140" fill="none" stroke={BG} strokeWidth={14} strokeLinecap="round" />
-    <path d="M80 1090 Q38 1090 44 1125 Q50 1146 86 1140" fill="none" stroke="#FFD60A" strokeWidth={7} strokeLinecap="round" />
-    <ellipse cx={135} cy={1114} rx={58} ry={46} fill="#3A86FF" stroke={BG} strokeWidth={4} />
-    <path d="M85 1110 Q135 1135 185 1110" fill="none" stroke="#FFD60A" strokeWidth={7} />
-    <ellipse cx={135} cy={1070} rx={32} ry={10} fill="#FFD60A" stroke={BG} strokeWidth={4} />
-    <circle cx={135} cy={1058} r={8} fill="#FF006E" stroke={BG} strokeWidth={3} />
-    {/* stray slippers */}
-    <Chappal x={170} y={1780} rot={-25} sole="#06D6A0" strap="#FF9F1C" s={1.3} />
-    <Chappal x={310} y={1830} rot={15} sole="#06D6A0" strap="#FF9F1C" s={1.3} />
-  </g>
-);
-
-const ChairBack: React.FC = () => (
-  <g>
-    <rect x={330} y={668} width={340} height={46} rx={23} fill="#F72585" stroke={BG} strokeWidth={4} />
-    <rect x={270} y={690} width={460} height={480} rx={100} fill="#7B2CBF" stroke={BG} strokeWidth={4} />
-    <rect x={305} y={730} width={390} height={410} rx={70} fill="#9D4EDD" />
-    {[0, 1, 2].map((i) =>
-      [0, 1, 2].map((j) => <circle key={i + '-' + j} cx={360 + i * 140} cy={770 + j * 130} r={11} fill="#FF6EB4" />)
-    )}
-    <rect x={235} y={1000} width={80} height={190} rx={40} fill="#F72585" stroke={BG} strokeWidth={4} />
-    <rect x={685} y={1000} width={80} height={190} rx={40} fill="#F72585" stroke={BG} strokeWidth={4} />
-  </g>
-);
-
-const ChairFront: React.FC = () => (
-  <g>
-    <rect x={285} y={1250} width={40} height={150} rx={10} fill="#6F4518" />
-    <rect x={675} y={1250} width={40} height={150} rx={10} fill="#6F4518" />
-    <rect x={262} y={1226} width={476} height={44} rx={14} fill="#E85D04" stroke={BG} strokeWidth={4} />
-    <rect x={250} y={1128} width={500} height={120} rx={45} fill="#FF7B00" stroke={BG} strokeWidth={4} />
-    <path d="M290 1150 Q500 1178 710 1150" fill="none" stroke="#FFD60A" strokeWidth={8} strokeLinecap="round" />
-  </g>
-);
-
-const Plant: React.FC = () => (
-  <g>
-    {[-14, 4, 20, 36].map((a, i) => (
-      <ellipse key={i} cx={1035} cy={1330} rx={40} ry={140} transform={`rotate(${a} 1035 1470)`} fill={['#2DC653', '#52B788', '#38B000', '#80ED99'][i]} stroke={BG} strokeWidth={3} />
-    ))}
-    <path d="M965 1470 L1105 1470 L1085 1640 L985 1640 Z" fill="#E76F51" stroke={BG} strokeWidth={4} />
-    <rect x={955} y={1452} width={160} height={34} rx={10} fill="#F4A261" stroke={BG} strokeWidth={4} />
-  </g>
-);
-
-// ===== ANIM =====
-type Cfg = {damping: number; stiffness: number; mass: number};
-type Key = [number, number, Cfg?];
-const S: Cfg = {damping: 18, stiffness: 90, mass: 0.8};
-const B: Cfg = {damping: 10, stiffness: 150, mass: 0.7};
-const SNAP: Cfg = {damping: 7, stiffness: 320, mass: 0.5};
-const WHIP: Cfg = {damping: 20, stiffness: 450, mass: 0.8};
-const SQC: Cfg = {damping: 30, stiffness: 900, mass: 0.5};
-const BNC: Cfg = {damping: 6, stiffness: 160, mass: 0.5};
-const FALL: Cfg = {damping: 9, stiffness: 60, mass: 0.8};
-const BUMP: Cfg = {damping: 7, stiffness: 260, mass: 0.6};
-
-const cache = new WeakMap<Key[], number[]>();
-const segVal = (keys: Key[], st: number[], upto: number, tt: number) => {
-  let v = keys[0][1];
-  for (let i = 1; i <= upto; i++) {
-    const [ts, target, cfg] = keys[i];
-    if (tt < ts) break;
-    const p = spring({frame: (tt - ts) * 60, fps: 60, config: cfg ?? S});
-    v = st[i] + (target - st[i]) * p;
-  }
-  return v;
-};
-const track = (t: number, keys: Key[]) => {
-  let st = cache.get(keys);
-  if (!st) {
-    st = [keys[0][1]];
-    for (let i = 1; i < keys.length; i++) st[i] = segVal(keys, st, i - 1, keys[i][0]);
-    cache.set(keys, st);
-  }
-  return segVal(keys, st, keys.length - 1, t);
+  );
 };
 
-const T_LEAN: Key[] = [[0, 0], [4.6, -16, SNAP], [5.2, 0, S], [6.0, 22, B], [7.4, -4, B], [8.5, -12, B], [9.0, 20, WHIP], [10.9, 0, S]];
-const T_HR: Key[] = [[0, 0], [3.6, 10, S], [4.6, -14, SNAP], [5.4, 8, S], [6.2, 0, S], [8.7, 10, B], [10.9, 6, S], [11.8, 0, S]];
-const T_CU: Key[] = [[0, 1], [3.2, 0, S], [11.8, 1, S]];
-const T_AX: Key[] = [[0, 500 + 232], [6.1, 500 + 300, B], [7.2, 500 + 232, B]];
-const T_AY: Key[] = [[0, 1370], [6.1, 1230, B], [7.2, 1370, B]];
-const T_RHX: Key[] = [[0, 590], [6.1, 824, B], [7.2, 740, S], [8.65, 650, B], [9.0, 815, WHIP], [10.9, 590, S]];
-const T_RHY: Key[] = [[0, 1115], [6.1, 1256, B], [7.2, 1050, S], [8.65, 770, B], [9.0, 1135, WHIP], [10.9, 1115, S]];
-const T_CH: Key[] = [[0, 0], [6.1, -25, B], [7.3, 75, B], [8.5, 80, S], [8.7, 150, B], [9.0, 60, WHIP], [11.0, 85, S]];
-const T_DHOP: Key[] = [[0, 0], [4.6, -34, SNAP], [4.8, 0, B], [9.2, -10, SNAP], [9.35, 0, B]];
-const T_SQ: Key[] = [[0, 1], [9.2, 0.66, SQC], [9.27, 1, BNC]];
-const T_HOP: Key[] = [[0, 0], [1.95, -38, SNAP], [2.9, 0, B]];
-const T_FALL: Key[] = [[0, 0], [11.88, -90, FALL]];
-const T_BUMP: Key[] = [[0, 0], [9.22, 1, BUMP]];
-const T_ALX: Key[] = [[0, -88], [1.6, -191, B], [2.9, -88, B], [3.5, -46, B], [8.9, -96, B], [9.3, -92, S], [9.9, -84, S]];
-const T_ALY: Key[] = [[0, -40], [1.6, -421, B], [2.9, -40, B], [3.5, -172, B], [8.9, -330, B], [9.3, -300, S], [9.9, -110, S]];
-const T_ARX: Key[] = [[0, 88], [3.5, 46, B], [8.9, 96, B], [9.9, 84, S]];
-const T_ARY: Key[] = [[0, -40], [3.5, -172, B], [8.9, -330, B], [9.9, -110, S]];
+/* ---------------------------- scene 4 ---------------------------- */
+// 24–34 s : open bowl + red warning glow + 48h timer + stomach warning
 
-const SIPS = [[0.55, 1.4], [1.55, 2.45], [13.5, 14.4], [14.3, 14.9]];
-const KNEE: P = [640, 1068];
+const FUNGI = Array.from({length: 14}, (_, k) => ({
+  k,
+  tb: 240 + k * 16,
+  x: -210 + rnd(k + 300) * 420,
+  y: -150 + rnd(k + 400) * 130,
+  r: 10 + rnd(k + 500) * 12,
+  green: k % 3 !== 0,
+}));
+
+const Warn = ({x, y, s, lf}: {x: number; y: number; s: number; lf: number}) => (
+  <g transform={`translate(${x} ${y}) scale(${s * (1 + 0.06 * Math.sin(lf * 0.2))})`} filter="url(#glow)">
+    <path d="M0 -60 L56 40 H-56 Z" fill="rgba(255,61,85,0.2)" stroke={C.red} strokeWidth={9} strokeLinejoin="round" />
+    <path d="M0 -26 V8" stroke={C.red} strokeWidth={10} strokeLinecap="round" />
+    <circle cx={0} cy={26} r={6} fill={C.red} />
+  </g>
+);
+
+const Scene4 = ({lf}: {lf: number}) => {
+  const pulse = 0.7 + 0.3 * Math.sin(lf * 0.1);
+  const hours = lerp(lf, [120, 420], [0, 48]);
+  const hh = Math.floor(hours);
+  const mm = Math.floor((hours - hh) * 60);
+  const ss = Math.floor((((hours - hh) * 60) - mm) * 60);
+  const done = lf >= 420;
+  const blink = done && Math.floor(lf / 15) % 2 === 0;
+  const barP = lin(lf, [120, 420], [0, 1]);
+  const stIn = Math.min(1.05, pop(lf, 400, 11));
+  const throb = lf > 400 ? 1 + 0.04 * Math.sin(lf * 0.25) : 1;
+  return (
+    <g>
+      <circle cx={540} cy={820} r={560} fill="url(#redHalo)" opacity={lerp(lf, [60, 200], [0, 1]) * pulse} />
+      <Bowl x={540} y={800} s={0.9 * Math.min(1, pop(lf, 0, 13))} darken={0.55}>
+        <g filter="url(#glowSoft)">
+          {FUNGI.map((fg) => {
+            if (lf < fg.tb) return null;
+            const p = Math.min(1.15, pop(lf, fg.tb, 9));
+            return (
+              <g key={fg.k} transform={`translate(${fg.x} ${fg.y}) scale(${p})`}>
+                <circle r={fg.r * 1.7} fill={fg.green ? '#8dff7a' : C.red} opacity={0.25} />
+                <circle r={fg.r} fill={fg.green ? '#8dff7a' : C.red} opacity={0.9} />
+              </g>
+            );
+          })}
+        </g>
+      </Bowl>
+      <g filter="url(#glowSoft)">
+        {Array.from({length: 14}, (_, i) => {
+          const ph = mod(lf * 1.6 + i * 37, 200) / 200;
+          return <circle key={i} cx={280 + rnd(i + 9) * 520} cy={430 + ph * 330} r={3 + rnd(i) * 4} fill={C.ice} opacity={(1 - ph) * 0.7 * lin(lf, [10, 60], [0, 1])} />;
+        })}
+      </g>
+      {lf > 120 && <g opacity={Math.min(1, pop(lf, 120, 10))}><Warn x={900} y={560} s={0.9} lf={lf} /></g>}
+      <g opacity={lin(lf, [100, 130], [0, 1])}>
+        <rect x={140} y={1150} width={800} height={220} rx={36} fill="rgba(255,61,85,0.08)" stroke={C.red} strokeWidth={7} filter="url(#glow)" />
+        <text x={540} y={1200} fontFamily={FONT} fontWeight={600} fontSize={32} fill={C.ice} textAnchor="middle" letterSpacing={5} opacity={0.85}>OUT OF FRIDGE</text>
+        <g filter="url(#glow)" textAnchor="middle" fontWeight={800} fill={done ? C.red : C.text} opacity={done ? (blink ? 0.25 : 1) : 1}>
+          <text x={540} y={1315} fontFamily={MONO} fontSize={done ? 130 : 120}>
+            {done ? '48H+' : `${pad(hh)}:${pad(mm)}:${pad(ss)}`}
+          </text>
+        </g>
+        <rect x={140} y={1410} width={800} height={18} rx={9} fill={C.dim} />
+        <rect x={140} y={1410} width={800 * barP} height={18} rx={9} fill="url(#barGrad)" filter="url(#glowSoft)" />
+        <text x={940} y={1470} fontFamily={FONT} fontWeight={700} fontSize={34} fill={C.red} textAnchor="end">48H</text>
+      </g>
+      {lf >= 400 && (
+        <g transform={`translate(540 1650) scale(${stIn * throb})`} opacity={Math.min(1, stIn)}>
+          <path d="M-30 -120 C-30 -150 30 -150 30 -115 L30 -60 C100 -50 130 10 110 70 C90 130 20 140 -30 110 C-80 80 -90 10 -60 -30 C-40 -55 -30 -80 -30 -120 Z"
+            fill="rgba(255,122,69,0.18)" stroke="#ff7a45" strokeWidth={9} strokeLinejoin="round" filter="url(#glow)" />
+          <g filter="url(#glowSoft)" fill={C.amber}>
+            {[0, 1, 2, 3].map((i) => {
+              const t = mod(lf * 0.012 + i * 0.25, 1);
+              return <circle key={i} cx={-10 + i * 25 + Math.sin(lf * 0.1 + i) * 8} cy={90 - t * 140} r={8 + (i % 2) * 5} opacity={1 - t} />;
+            })}
+          </g>
+          {lf > 460 && (
+            <g stroke={C.red} strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" fill="none" filter="url(#glowSoft)" opacity={Math.abs(Math.sin(lf * 0.2))}>
+              <path d="M-150 -40 L-125 -10 L-160 10 L-130 45" />
+              <path d="M215 40 L190 70 L225 90 L195 125" />
+            </g>
+          )}
+          <Warn x={190} y={-90} s={0.75} lf={lf} />
+        </g>
+      )}
+      <Title lf={lf} lines={['48+ HRS', '= RISK']} accent={C.red} />
+    </g>
+  );
+};
+
+/* ---------------------------- scene 5 ---------------------------- */
+// 34–45 s : 3 glowing checklist cards + comment bubble
+
+const OilIcon = () => (
+  <g filter="url(#glow)">
+    <g transform="scale(2.3)"><path d={DROP} fill={C.amber} /></g>
+    <ellipse cx={-14} cy={4} rx={6} ry={12} fill="#fff3c4" opacity={0.8} transform="rotate(20 -14 4)" />
+  </g>
+);
+
+const BoxIcon = () => (
+  <g filter="url(#glowSoft)" fill="rgba(62,231,255,0.12)" stroke={C.cyan} strokeWidth={6} strokeLinejoin="round" strokeLinecap="round">
+    <rect x={-55} y={-26} width={110} height={78} rx={10} />
+    <rect x={-63} y={-54} width={126} height={30} rx={9} />
+    <path d="M-30 -54 V-26 M30 -54 V-26" />
+    <circle cx={0} cy={14} r={9} fill={C.cyan} />
+  </g>
+);
+
+const ClockIcon = ({lf}: {lf: number}) => (
+  <g filter="url(#glowSoft)" fill="none" stroke={C.ice} strokeWidth={6} strokeLinecap="round">
+    <circle r={52} fill="rgba(168,228,255,0.1)" />
+    <path d={`M0 0 L${Math.cos(lf * 0.05) * 36} ${Math.sin(lf * 0.05) * 36}`} />
+    <path d="M0 0 V-26" />
+  </g>
+);
+
+const Card = ({lf, y, at, n, label, icon}: {lf: number; y: number; at: number; n: number; label: string; icon: React.ReactNode}) => {
+  const p = pop(lf, at, 12);
+  const ck = lin(lf, [at + 40, at + 58], [0, 1]);
+  return (
+    <g transform={`translate(${(1 - Math.min(1, p)) * 700} 0)`} opacity={Math.min(1, p * 1.5)}>
+      <rect x={90} y={y - 130} width={900} height={260} rx={44} fill="rgba(25,230,207,0.08)" stroke={C.teal} strokeWidth={6} filter="url(#glow)" />
+      <circle cx={190} cy={y} r={62} fill="rgba(25,230,207,0.15)" stroke={C.teal} strokeWidth={5} />
+      <text x={190} y={y + 27} fontFamily={FONT} fontWeight={800} fontSize={76} fill={C.teal} textAnchor="middle" filter="url(#glowSoft)">{n}</text>
+      <g transform={`translate(375 ${y})`}>{icon}</g>
+      <text x={470} y={y + 18} fontFamily={FONT} fontWeight={700} fontSize={48} fill={C.text}>{label}</text>
+      <g transform={`translate(945 ${y})`} opacity={ck > 0 ? 1 : 0}>
+        <circle r={28} fill={C.teal} filter="url(#glowSoft)" />
+        <path d="M-12 0 L-3 10 L14 -10" fill="none" stroke={C.bg0} strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - ck} />
+      </g>
+    </g>
+  );
+};
+
+const Scene5 = ({lf}: {lf: number}) => {
+  const bub = Math.min(1.05, pop(lf, 480, 11));
+  const pulse = lf > 520 ? 1 + 0.03 * Math.sin(lf * 0.15) : 1;
+  return (
+    <g>
+      <circle cx={540} cy={900} r={600} fill="url(#tealHalo)" opacity={0.55} />
+      <Card lf={lf} y={480} at={80} n={1} label="Light Oil" icon={<OilIcon />} />
+      <Card lf={lf} y={790} at={210} n={2} label="Airtight Box" icon={<BoxIcon />} />
+      <Card lf={lf} y={1100} at={340} n={3} label="Use in 24 Hrs" icon={<ClockIcon lf={lf} />} />
+      <g transform={`translate(540 1520) scale(${bub * pulse})`} opacity={Math.min(1, bub)}>
+        <path d="M-260 -90 H260 Q300 -90 300 -50 V50 Q300 90 260 90 H-40 L-110 150 L-100 90 H-260 Q-300 90 -300 50 V-50 Q-300 -90 -260 -90 Z"
+          fill="rgba(62,231,255,0.1)" stroke={C.cyan} strokeWidth={6} strokeLinejoin="round" filter="url(#glow)" />
+        <text x={0} y={20} fontFamily={FONT} fontWeight={800} fontSize={52} fill={C.text} textAnchor="middle" filter="url(#glowSoft)">COMMENT BELOW!</text>
+        <g fill={C.cyan}>
+          {[0, 1, 2].map((i) => <circle key={i} cx={-40 + i * 40} cy={-52 + Math.sin(lf * 0.2 + i) * -6} r={7} opacity={0.8} />)}
+        </g>
+      </g>
+      <Title lf={lf} lines={['3 SAFE RULES']} accent={C.teal} />
+    </g>
+  );
+};
+
+/* ------------------------------ main ----------------------------- */
+
+const Fade = ({f, s, e, children}: {f: number; s: number; e: number; children: React.ReactNode}) => {
+  if (f < s || f > e) return null;
+  const inO = s === 0 ? 1 : lerp(f, [s, s + 18], [0, 1]);
+  const outO = e === TOTAL ? 1 : lerp(f, [e - 18, e], [1, 0]);
+  return <g opacity={Math.min(inO, outO)}>{children}</g>;
+};
+
+const IMPACTS: [number, number][] = [[130, 16], [300, 10], [960, 14], [1440, 8]];
 
 export const MyVideo: React.FC = () => {
   const f = useCurrentFrame();
-  const t = f / 60;
-  const HIT = 552;
-  const ez = Easing.inOut(Easing.quad);
-
-  // ---------------- Whitey ----------------
-  const wxAt = (s: number) => kf(s, [0, 1.9, 3.0, 3.8, 6.2, 8.4, 15], [1250, 785, 785, 1010, 1010, 850, 850], ez);
-  const wyAt = (s: number) => kf(s, [0, 3.0, 3.8, 6.2, 8.4, 15], [1400, 1400, 1480, 1480, 1560, 1560], ez);
-  const moving = Math.abs(wxAt(t + 0.03) - wxAt(t - 0.03)) > 0.8;
-  const fq = t < 2 ? 12 : 18;
-  const sw = moving ? Math.sin(t * fq) * 20 : 0;
-  const laughing = t >= 3.3 && t < 8.9;
-  const bob = moving ? -Math.abs(Math.sin(t * fq)) * 10 : laughing ? -Math.abs(Math.sin(t * 26)) * 9 : 0;
-  const hop = Math.min(0, track(t, T_HOP));
-  const fallAng = track(t, T_FALL);
-  const fallP = Math.min(1, Math.max(0, -fallAng / 90));
-  const dizzy = kf(t, [9.2, 10.5], [0, 1]) * kf(t, [11.4, 11.9], [1, 0]);
-  const wRot = Math.sin((t - 9.2) * 6.5) * 14 * dizzy + fallAng;
-  const sq = track(t, T_SQ) * (1 + 0.012 * Math.sin(t * 6));
-  const shakeX = laughing && !moving ? Math.sin(t * 55) * 4 : 0;
-  const wx = wxAt(t) + shakeX + Math.sin((t - 9.2) * 5) * 26 * dizzy;
-  const wy = wyAt(t) + bob + hop + 45 * fallP;
-  const wMode = t < 3.2 ? 'sneak' : t < 8.9 ? 'laugh' : t < 9.2 ? 'shock' : 'dizzy';
-  const belly = laughing ? Math.sin(t * 50) * 4 : 0;
-  const aL: P = [track(t, T_ALX), track(t, T_ALY) + belly];
-  const aR: P = [track(t, T_ARX), track(t, T_ARY) - belly];
-  const bump = track(t, T_BUMP);
-  const whiteyEl = (
-    <g>
-      <ellipse cx={wx - 200 * fallP} cy={wyAt(t) + 6 + 40 * fallP} rx={70 + 170 * fallP} ry={14 + 8 * fallP} fill="#000" opacity={0.2} />
-      <Whitey x={wx} y={wy} rot={wRot} sq={sq} sw={sw} aL={aL} aR={aR} mode={wMode} lk={-7} />
-      {t >= 9.2 && (
-        <g transform={`translate(${wx} ${wy}) rotate(${wRot}) scale(1 ${sq})`}>
-          <circle cx={28} cy={-402} r={Math.max(0.1, 25 * bump)} fill="#E63946" stroke={OUT} strokeWidth={SW} />
-          <path d="M18 -410 Q26 -418 34 -411" fill="none" stroke="#FF9AA2" strokeWidth={5} strokeLinecap="round" opacity={bump > 0.3 ? 1 : 0} />
-        </g>
-      )}
-    </g>
-  );
-
-  // ---------------- Dadi ----------------
-  const leanV = track(t, T_LEAN) + (t > 9.2 && t < 10.4 ? Math.sin(t * 45) * 1.2 : 0);
-  const hr = track(t, T_HR);
-  const dHop = Math.min(0, track(t, T_DHOP));
-  const dMode = t < 3.3 ? 'happy' : t < 4.6 ? 'flat' : t < 5.3 ? 'shock' : t < 9.2 ? 'angry' : t < 10.9 ? 'yell' : t < 12.0 ? 'angry' : 'happy';
-  const dLk: P = t < 3.3 ? [0, 0] : t < 9.0 ? [10, 12] : t < 12 ? [14, 6] : [0, 0];
-
-  const cu = track(t, T_CU);
-  let sip = 0;
-  for (const [a, b] of SIPS) if (t >= a && t < b) sip = Math.max(sip, Math.sin((Math.PI * (t - a)) / (b - a)));
-  if (cu < 0.9) sip = 0;
-  const cupX = lerp(455, 505, cu);
-  const cupY = lerp(1085, 905, cu) - sip * 14;
-  const shL = rotP([DX - 92, 958], leanV, HIP);
-  const shR = rotP([DX + 92, 958], leanV, HIP);
-  const lhand: P = [cupX - 44, cupY + 10];
-
-  const ankle: P = [track(t, T_AX), track(t, T_AY)];
-  const footC: P = [ankle[0] + 24, ankle[1] + 26];
-  const rhand: P = [track(t, T_RHX), track(t, T_RHY)];
-  const bendR = kf(t, [0, 6.2, 7.4, 11.0, 11.8], [-1, -1, 1, 1, -1]);
-  const chRot = track(t, T_CH);
-  const chInHand = t >= 6.7;
-  const s2 = kf(t, [6.7, 7.3], [0, 1]);
-  const cr = (chRot * Math.PI) / 180;
-  const chPos: P = chInHand
-    ? [rhand[0] + lerp(10, 50 * Math.cos(cr), s2), rhand[1] + lerp(14, 50 * Math.sin(cr), s2)]
-    : [footC[0] + 10, footC[1] + 14];
-
-  // ---------------- Spider ----------------
-  const anchorL: P = [DX + 94, 944];
-  const handL: P = [DX + 104, 1092];
-  const wxy: P = [wx + aL[0], wy + aL[1]];
-  let spP: P;
-  let spW = 0;
-  if (t < 2.3) {
-    spP = wxy;
-  } else if (t < 3.0) {
-    const b = kf(t, [2.3, 2.6], [0, 1]);
-    const shN = rotP(anchorL, leanV, HIP);
-    spP = [lerp(wxy[0], shN[0], b), lerp(wxy[1], shN[1], b)];
-  } else if (t < 5.1) {
-    const c = kf(t, [3.0, 4.5], [0, 1], ez);
-    const loc: P = [lerp(anchorL[0], handL[0], c) + Math.sin(c * 30) * 4, lerp(anchorL[1], handL[1], c)];
-    spP = rotP(loc, leanV, HIP);
-    spW = c > 0 && c < 1 ? t * 28 : t * 6;
-  } else if (t < 5.9) {
-    const c = kf(t, [5.1, 5.9], [0, 1], ez);
-    const from = rotP(handL, leanV, HIP);
-    spP = [lerp(from[0], KNEE[0], c), lerp(from[1], KNEE[1], c)];
-    spW = t * 32;
-  } else if (t < 8.9) {
-    spP = [KNEE[0] + Math.sin(t * 37) * 1.2, KNEE[1]];
-    spW = Math.sin(t * 14) * 3;
-  } else {
-    const jt = t - 8.9;
-    if (jt < 0.4) {
-      const u = jt / 0.4;
-      spP = [lerp(KNEE[0], 560, u), lerp(KNEE[1], 1480, u) - 4 * 240 * u * (1 - u)];
-      spW = t * 40;
-    } else {
-      spP = [560 - (t - 9.3) * 280, 1480];
-      spW = t * 45;
+  let dx = 0;
+  let dy = 0;
+  IMPACTS.forEach(([t, a]) => {
+    const n = f - t;
+    if (n >= 0 && n < 12) {
+      const k = a * (1 - n / 12);
+      dx = Math.sin(n * 2.6) * k;
+      dy = Math.cos(n * 3.3) * k;
     }
-  }
-
-  // ---------------- Effects ----------------
-  const k = f >= HIT && f < HIT + 12 ? 1 - (f - HIT) / 12 : 0;
-  const shx = Math.sin(f * 2.9) * 26 * k;
-  const shy = Math.cos(f * 3.7) * 20 * k;
-  const shr = Math.sin(f * 2.3) * 1.8 * k;
-  const shs = 1 + 0.045 * k;
-  const camT = `translate(${shx} ${shy}) translate(540 960) rotate(${shr}) scale(${shs}) translate(-540 -960)`;
-  const flash = kf(f, [HIT - 1, HIT, HIT + 3, HIT + 10], [0, 0.9, 0.45, 0]);
-  const bs = kf(t, [9.2, 9.27, 9.45, 9.8], [0.1, 1.15, 0.95, 0]);
-  const hc = rotP([wx, wy - 445], wRot, [wx, wy]);
-  const starAlpha = kf(t, [9.25, 9.4], [0, 1]);
-
+  });
   return (
-    <AbsoluteFill style={{backgroundColor: '#FFD166'}}>
+    <AbsoluteFill style={{backgroundColor: C.bg0}}>
       <svg width={1080} height={1920} viewBox="0 0 1080 1920">
-        <g transform={camT}>
-          <Background />
-          <ChairBack />
-          {t < 3.4 && whiteyEl}
-          <ChairFront />
-          {t >= 3.4 && whiteyEl}
-          <Plant />
-
-          <g transform={`translate(0 ${dHop})`}>
-            <Poly pts={[[DX - 20, 1112], [DX + 185, 1105], [DX + 195, 1345]]} w={64} />
-            <Chappal x={DX + 232} y={1398} rot={0} />
-            <ellipse cx={DX + 220} cy={1372} rx={46} ry={19} fill={W} stroke={OUT} strokeWidth={SW} />
-            <Poly pts={[[DX - 10, 1145], [DX + 215, 1152], ankle]} w={70} />
-            {!chInHand && <Chappal x={chPos[0]} y={chPos[1]} rot={chRot} />}
-            <ellipse cx={footC[0]} cy={footC[1]} rx={46} ry={19} fill={W} stroke={OUT} strokeWidth={SW} />
-
-            <g transform={`rotate(${leanV} ${HIP[0]} ${HIP[1]})`}>
-              <Poly pts={[[DX, 880], [DX, 925]]} w={50} />
-              <rect x={DX - 108} y={918} width={216} height={240} rx={78} fill={W} stroke={OUT} strokeWidth={SW} />
-              <path d={`M${DX - 70} 944 L${DX + 95} 1104 M${DX - 36} 930 L${DX + 100} 1062`} fill="none" stroke={OUT} strokeWidth={SW} strokeLinecap="round" />
-              <g transform={`rotate(${hr} ${DX} 905)`}>
-                <circle cx={DX} cy={692} r={46} fill={W} stroke={OUT} strokeWidth={SW} />
-                <path d={`M${DX - 30} 726 Q${DX} 740 ${DX + 30} 726`} fill="none" stroke={OUT} strokeWidth={SW} strokeLinecap="round" />
-                <circle cx={DX - 96} cy={806} r={18} fill={W} stroke={OUT} strokeWidth={SW} />
-                <circle cx={DX + 96} cy={806} r={18} fill={W} stroke={OUT} strokeWidth={SW} />
-                <circle cx={DX} cy={800} r={95} fill={W} stroke={OUT} strokeWidth={SW} />
-                <path d={`M${DX - 88} 770 Q${DX} 690 ${DX + 88} 770`} fill="none" stroke={OUT} strokeWidth={SW} strokeLinecap="round" />
-                <DadiFace mode={dMode} lk={dLk} />
-              </g>
-            </g>
-
-            <Cup x={cupX} y={cupY} rot={sip * 10} t={t} />
-            <Arm s={shL} h={lhand} bend={1} lo={95} hi={175} w={46} r={22} />
-            {chInHand && <Chappal x={chPos[0]} y={chPos[1]} rot={chRot} />}
-            <Arm s={shR} h={rhand} bend={bendR} lo={95} hi={175} w={46} r={22} />
-
-            <g transform={`translate(${spP[0]} ${spP[1]}) scale(1.35)`}>
-              <Spider x={0} y={0} w={spW} />
-            </g>
-          </g>
-
-          {t >= 9.2 && t < 9.8 && (
-            <g transform={`translate(850 1150) rotate(${(t - 9.2) * 40}) scale(${bs})`}>
-              <path d={starPath(170, 90, 12)} fill="#FFE600" stroke={OUT} strokeWidth={6} strokeLinejoin="round" />
-              <path d={starPath(110, 60, 12)} fill="#FF7A00" stroke={OUT} strokeWidth={4} strokeLinejoin="round" />
-            </g>
-          )}
-
-          {t >= 9.25 &&
-            [0, 1, 2, 3, 4].map((i) => {
-              const a = t * 6 + (i * Math.PI * 2) / 5;
-              const sc = 0.9 + 0.3 * Math.sin(a);
-              return (
-                <g key={i} transform={`translate(${hc[0] + Math.cos(a) * 105} ${hc[1] + Math.sin(a) * 30}) rotate(${t * 120}) scale(${sc})`} opacity={starAlpha}>
-                  <path d={starPath(28, 12)} fill="#FFD60A" stroke="#FF7A00" strokeWidth={4} strokeLinejoin="round" />
-                </g>
-              );
-            })}
+        <Defs />
+        <Background f={f} />
+        <g transform={`translate(${dx} ${dy})`}>
+          <Fade f={f} s={0} e={300}><Scene1 lf={f} /></Fade>
+          <Fade f={f} s={300} e={840}><Scene2 lf={f - 300} /></Fade>
+          <Fade f={f} s={840} e={1440}><Scene3 lf={f - 840} /></Fade>
+          <Fade f={f} s={1440} e={2040}><Scene4 lf={f - 1440} /></Fade>
+          <Fade f={f} s={2040} e={TOTAL}><Scene5 lf={f - 2040} /></Fade>
         </g>
-        <rect x={0} y={0} width={1080} height={1920} fill="#FFFFFF" opacity={flash} />
       </svg>
+      <Audio src={staticFile('voiceover.mp3')} />
     </AbsoluteFill>
   );
 };
