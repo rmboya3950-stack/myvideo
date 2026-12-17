@@ -323,7 +323,7 @@ const Scene3 = ({lf}: {lf: number}) => {
         </g>
         <text x={540} y={1450} fontFamily={FONT} fontWeight={700} fontSize={40} fill={C.cyan} textAnchor="middle" letterSpacing={6}>24 HOURS</text>
       </g>
-      <Bowl x={540} y={1640} s={0.55 * Math.min(1, pop(lf, 300, 14))} darken={darken} />
+      <Bowl x={540} y={1580} s={0.48 * Math.min(1, pop(lf, 300, 14))} darken={darken} />
       <Title lf={lf} lines={['4°C = SLOW,', 'NOT STOP']} accent={C.ice} />
     </g>
   );
@@ -397,7 +397,7 @@ const Scene4 = ({lf}: {lf: number}) => {
         <text x={940} y={1470} fontFamily={FONT} fontWeight={700} fontSize={34} fill={C.red} textAnchor="end">48H</text>
       </g>
       {lf >= 400 && (
-        <g transform={`translate(540 1650) scale(${stIn * throb})`} opacity={Math.min(1, stIn)}>
+        <g transform={`translate(540 1600) scale(${stIn * throb})`} opacity={Math.min(1, stIn)}>
           <path d="M-30 -120 C-30 -150 30 -150 30 -115 L30 -60 C100 -50 130 10 110 70 C90 130 20 140 -30 110 C-80 80 -90 10 -60 -30 C-40 -55 -30 -80 -30 -120 Z"
             fill="rgba(255,122,69,0.18)" stroke="#ff7a45" strokeWidth={9} strokeLinejoin="round" filter="url(#glow)" />
           <g filter="url(#glowSoft)" fill={C.amber}>
@@ -487,6 +487,74 @@ const Scene5 = ({lf}: {lf: number}) => {
   );
 };
 
+/* ----------------------------- captions --------------------------- */
+// [start s, end s, text, highlighted word(s)] — timed to the 44.85 s voiceover.
+// Tweak any start/end here if a beat feels early or late.
+
+type Beat = [number, number, string, string?];
+const CAPTIONS: Beat[] = [
+  // 0–5 s hook
+  [0.0, 1.6, 'FRIDGE DOUGH', 'DOUGH'],
+  [1.6, 2.9, 'BECOMES POISON?', 'POISON?'],
+  [2.9, 4.2, 'MOST PEOPLE THINK SO', 'MOST'],
+  [4.2, 5.0, 'THE REAL TRUTH', 'TRUTH'],
+  // 5–14 s fermentation
+  [5.0, 6.4, 'ADD WATER', 'WATER'],
+  [6.4, 7.6, 'NATURAL YEAST', 'YEAST'],
+  [7.6, 8.8, '& BACTERIA', 'BACTERIA'],
+  [8.8, 10.2, 'WAKE UP!', 'WAKE'],
+  [10.2, 11.4, 'LEFT OUTSIDE', 'OUTSIDE'],
+  [11.4, 12.6, 'IT STARTS', 'STARTS'],
+  [12.6, 14.0, 'FERMENTING FAST', 'FERMENTING'],
+  // 14–24 s fridge
+  [14.0, 15.6, 'FRIDGE = 4°C', '4°C'],
+  [15.6, 17.3, 'COLD SLOWS IT', 'SLOWS'],
+  [17.3, 19.0, 'BUT NEVER', 'NEVER'],
+  [19.0, 20.8, 'FULLY STOPS IT', 'STOPS'],
+  [20.8, 22.6, 'AFTER 24 HOURS', '24'],
+  [22.6, 24.0, 'TOP TURNS DARK', 'DARK'],
+  // 24–34 s risk
+  [24.0, 26.0, 'NOT REALLY POISON', 'POISON'],
+  [26.0, 28.0, 'BUT LEFT OPEN', 'OPEN'],
+  [28.0, 30.2, 'OR OVER 2 DAYS', '2 DAYS'],
+  [30.2, 31.5, 'BAD BACTERIA', 'BACTERIA'],
+  [31.5, 32.6, '& FUNGUS GROW', 'FUNGUS'],
+  [32.6, 34.0, 'STOMACH PAIN, GAS', 'PAIN, GAS'],
+  // 34–45 s rules
+  [34.0, 35.3, 'SO, WHAT TO DO?', 'DO?'],
+  [35.3, 37.6, 'LIGHT OIL ON TOP', 'OIL'],
+  [37.6, 39.8, 'AIRTIGHT BOX', 'AIRTIGHT'],
+  [39.8, 42.2, 'USE IN 24 HOURS', '24'],
+  [42.2, 43.6, 'DAYS IN FRIDGE?', 'FRIDGE?'],
+  [43.6, 45.0, 'COMMENT BELOW!', 'COMMENT'],
+];
+
+const Caption = ({f}: {f: number}) => {
+  const beat = CAPTIONS.find(([a, b]) => f >= Math.round(a * FPS) && f < Math.round(b * FPS));
+  if (!beat) return null;
+  const [a, b, text, hl = ''] = beat;
+  const start = Math.round(a * FPS);
+  const end = Math.round(b * FPS);
+  const p = pop(f - start, 0, 14);
+  const out = lin(f, [end - 5, end], [1, 0]);
+  const hlSet = hl.split(' ').filter(Boolean);
+  const words = text.split(' ');
+  const n = text.length;
+  const fs = Math.min(80, 880 / (n * 0.68));
+  const w = n * fs * 0.68 + 100;
+  const h = fs + 56;
+  return (
+    <g transform={`translate(540 1800) scale(${0.88 + 0.12 * Math.min(1.08, p)})`} opacity={Math.min(1, p * 1.6) * out}>
+      <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} fill="rgba(2,20,23,0.92)" stroke={C.cyan} strokeOpacity={0.35} strokeWidth={3} />
+      <text textAnchor="middle" y={fs * 0.35} fontFamily={FONT} fontWeight={800} fontSize={fs} letterSpacing={1}>
+        {words.map((wd, i) => (
+          <tspan key={i} fill={hlSet.includes(wd) ? C.cyan : C.text}>{wd}{i < words.length - 1 ? ' ' : ''}</tspan>
+        ))}
+      </text>
+    </g>
+  );
+};
+
 /* ------------------------------ main ----------------------------- */
 
 const Fade = ({f, s, e, children}: {f: number; s: number; e: number; children: React.ReactNode}) => {
@@ -522,6 +590,7 @@ export const MyVideo: React.FC = () => {
           <Fade f={f} s={1440} e={2040}><Scene4 lf={f - 1440} /></Fade>
           <Fade f={f} s={2040} e={TOTAL}><Scene5 lf={f - 2040} /></Fade>
         </g>
+        <Caption f={f} />
       </svg>
       <Audio src={staticFile('voiceover.mp3')} />
     </AbsoluteFill>
